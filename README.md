@@ -12,10 +12,10 @@ High-performance Rust backend for 7-Màu Community CS2 game servers and web port
 
 ## Configuration
 
-Copy `.env.example` to `.env` and fill in required values. `AppConfig::from_env()` validates every required variable at startup and refuses to boot if any are missing or empty:
+Copy `.env.example` to `.env.development`, `.env.production`, or `.env` and fill in required values. `AppConfig::from_env()` loads environment variables in priority order (process env -> `.env.local` -> `.env.<APP_ENV>` -> `.env`) and refuses to boot if any required variable is missing or empty (`APP_ENV` defaults to `development` in debug builds and `production` in release builds via `Cargo.toml` metadata):
 
 ```bash
-cp .env.example .env
+cp .env.example .env.development
 ```
 
 Currently required by core startup:
