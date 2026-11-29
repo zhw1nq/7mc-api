@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+set -eu
+
+MSG_FILE="${1:?commit message file path required}"
+
+HEADER=$(head -n 1 "$MSG_FILE")
+
+case "$HEADER" in
+  Merge\ *|Revert\ \"*\"|fixup!\ *|squash!\ *)
+    exit 0
+    ;;
+esac
+
+PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: [a-z0-9][^A-Z]*$'
+
+if ! printf '%s\n' "$HEADER" | grep -Eq "$PATTERN"; then
+  printf '\033[31mcommit-msg error:\033[0m header does not follow Conventional Commits (lowercase subject required).\n' >&2
+  printf '  got:      "%s"\n' "$HEADER" >&2
+  printf '  expected: <type>(<scope>): <lowercase subject>\n' >&2
+  printf '  types:    feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert\n' >&2
+  exit 1
+fi
+
+HEADER_LEN=$(printf '%s' "$HEADER" | wc -c)
+if [ "$HEADER_LEN" -gt 100 ]; then
+  printf '\033[31mcommit-msg error:\033[0m header exceeds 100 characters (%s chars).\n' "$HEADER_LEN" >&2
+  exit 1
+fi
+
+case "$HEADER" in
+  *.)
+    printf '\033[31mcommit-msg error:\033[0m subject must not end with a period.\n' >&2
+    exit 1
+    ;;
+esac
+
+LINE_NUM=0
+while IFS= read -r LINE || [ -n "$LINE" ]; do
+  LINE_NUM=$((LINE_NUM + 1))
+  case "$LINE" in
+    \#*) continue ;;
+  esac
+  if [ "$LINE_NUM" -eq 2 ] && [ -n "$LINE" ]; then
+    printf '\033[31mcommit-msg error:\033[0m second line must be blank between header and body.\n' >&2
+    exit 1
+  fi
+  if [ "$LINE_NUM" -gt 2 ]; then
+    BODY_LEN=$(printf '%s' "$LINE" | wc -c)
+    if [ "$BODY_LEN" -gt 200 ]; then
+      printf '\033[31mcommit-msg error:\033[0m line %s in body exceeds 200 characters (%s chars).\n' "$LINE_NUM" "$BODY_LEN" >&2
+      exit 1
+    fi
+  fi
+done < "$MSG_FILE"
+
+exit 0

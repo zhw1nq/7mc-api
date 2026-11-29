@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+set -eu
+
+export PATH="$HOME/.cargo/bin:$PATH"
+
+STAGED_RS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(rs|toml)$' || true)
+
+if [ -n "$STAGED_RS" ]; then
+  if ! command -v cargo >/dev/null 2>&1; then
+    printf '\033[31mpre-commit error:\033[0m cargo not found in PATH.\n' >&2
+    exit 1
+  fi
+
+  cargo fmt --check
+  cargo clippy --all-targets -- -D warnings
+fi
+
+exit 0
