@@ -13,7 +13,7 @@ Stack: Rust Edition 2024, Axum 0.8, SQLx (MySQL), Fred (Redis), Utoipa, Garde.
 - Layers: `src/core/` -> `src/features/<domain>/` -> `src/routes/`.
 - `src/core/` holds infra only (`config`, `db`, `redis`, `error`, `response`) and must never import `features/` or `routes/`.
 - `src/features/<domain>/` owns `model.rs`, `dto.rs`, `repo.rs`, `service.rs`, `handler.rs`. Never query another domain's tables directly; call its service.
-- `src/routes/` binds routers, OpenAPI, and auth layers only; no business logic.
+- `src/routes/` binds routers, OpenAPI, and auth layers only; versioned API endpoints use `/v2/` prefix; no business logic.
 - Schema changes go in `migrations/*.sql` only; never alter schema at runtime.
 - Load and validate env once in `AppConfig` at startup; never call `std::env::var` in features.
 - Protected handlers must take an auth extractor (`RequireServerKey`, `RequireAdmin`, `RequireApiKey`).
@@ -21,7 +21,8 @@ Stack: Rust Edition 2024, Axum 0.8, SQLx (MySQL), Fred (Redis), Utoipa, Garde.
 
 ## Code & Data
 - Language: English for code, identifiers, docs, and commits.
-- Naming: repo/git `7mc-api`, full server name `7-Màu Community`, short name `7-Màu` (no old abbreviations or unaccented forms).
+- Naming: repo/git `7mc-api`, full server name `7-Màu Community`, short name `7-Màu` (`7mc` / `7MC`). `zsnx` no longer exists and all `7gc`/`7GC` must be `7mc`/`7MC` (including `7mc:` Redis prefix and `7mc-bridge` JWT issuer; no unaccented/old forms).
+- Redis: Always requires password authentication (`REDIS_URL=redis://:<password>@<host>:<port>/<db>`); never assume passwordless Redis.
 - Identifiers: `snake_case` files/modules/fns/vars/columns, `PascalCase` types, `SCREAMING_SNAKE_CASE` consts.
 - Zero comments (`//`, `/* */`, `///`, TODO) in any code or config file (RS, TOML, JSON, SQL).
 - No mock or random data (`rand`, fake structs); return `None`, `vec![]`, or `0`.
