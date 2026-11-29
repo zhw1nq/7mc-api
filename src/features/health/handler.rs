@@ -19,7 +19,7 @@ use crate::state::AppState;
 pub async fn root(State(state): State<AppState>) -> ApiJson<RootInfoResponse> {
     ApiJson::ok(RootInfoResponse {
         service: state.config.app_name.clone(),
-        community: String::from("7-Màu Community"),
+        community: state.config.community_name.clone(),
         version: state.config.app_version.clone(),
         environment: state.config.app_env.clone(),
         url: state.config.app_url.clone(),

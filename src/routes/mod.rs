@@ -21,9 +21,9 @@ use crate::state::AppState;
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "7mc-api",
-        version = "0.1.1",
-        description = "7-Màu Community Backend API"
+        title = env!("CARGO_PKG_NAME"),
+        version = env!("CARGO_PKG_VERSION"),
+        description = env!("CARGO_PKG_DESCRIPTION")
     ),
     tags(
         (name = "System", description = "Service metadata"),
@@ -33,13 +33,17 @@ use crate::state::AppState;
 struct ApiDoc;
 
 pub fn build_router(state: AppState) -> Router {
-    let (api_router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (api_router, mut openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(handler::root))
         .routes(routes!(handler::health))
         .routes(routes!(handler::health_v2))
         .routes(routes!(handler::readiness))
         .routes(routes!(handler::liveness))
         .split_for_parts();
+
+    openapi.info.title.clone_from(&state.config.app_name);
+    openapi.info.version.clone_from(&state.config.app_version);
+    openapi.info.description = Some(state.config.app_description.clone());
 
     let mut router = api_router;
     if state.config.swagger_enabled {
