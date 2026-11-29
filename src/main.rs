@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
     let bind_addr = config.bind_addr();
     let app_name = config.app_name.clone();
     let app_env = config.app_env.clone();
-    let state = AppState::new(config, pool);
+    let state = AppState::new(config, pool.clone());
     let app = routes::build_router(state);
 
     let listener = TcpListener::bind(&bind_addr).await?;
@@ -36,6 +36,7 @@ async fn main() -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
+    pool.close().await;
     Ok(())
 }
 
