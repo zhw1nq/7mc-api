@@ -3,10 +3,13 @@ use anyhow::{Context, Result, bail};
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub app_env: String,
+    pub prod_env: String,
     pub app_host: String,
     pub app_port: u16,
     pub app_name: String,
     pub app_version: String,
+    pub app_description: String,
+    pub community_name: String,
     pub app_url: String,
     pub powered_by: String,
     pub cors_origins: Vec<String>,
@@ -17,7 +20,7 @@ pub struct AppConfig {
 
 impl AppConfig {
     pub fn from_env() -> Result<Self> {
-        let _ = dotenvy::dotenv();
+        load_env_files();
 
         let app_env = require_env("APP_ENV")?;
         let app_host = require_env("APP_HOST")?;
@@ -40,14 +43,22 @@ impl AppConfig {
             bail!("CORS_ORIGINS must contain at least one origin");
         }
 
+        let prod_env = String::from(env!("APP_PROD_ENV"));
+        if app_env == prod_env && cors_origins.iter().any(|origin| origin.contains('*')) {
+            bail!("CORS_ORIGINS must not contain wildcard '*' in production");
+        }
+
         Ok(Self {
             app_env,
+            prod_env,
             app_host,
             app_port,
             app_name,
-            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            app_version: String::from(env!("CARGO_PKG_VERSION")),
+            app_description: String::from(env!("CARGO_PKG_DESCRIPTION")),
+            community_name: String::from(env!("APP_COMMUNITY")),
             app_url,
-            powered_by: String::from("7-Màu"),
+            powered_by: String::from(env!("APP_SHORT_NAME")),
             cors_origins,
             database_url,
             database_max_connections,
@@ -56,12 +67,43 @@ impl AppConfig {
     }
 
     pub fn is_production(&self) -> bool {
-        self.app_env == "production"
+        self.app_env == self.prod_env
     }
 
     pub fn bind_addr(&self) -> String {
         format!("{}:{}", self.app_host, self.app_port)
     }
+}
+
+fn load_env_files() {
+    let target_env = resolve_target_env();
+    let _ = dotenvy::from_filename(".env.local");
+    let _ = dotenvy::from_filename(format!(".env.{target_env}"));
+    let _ = dotenvy::dotenv();
+}
+
+fn resolve_target_env() -> String {
+    if let Ok(env_val) = std::env::var("APP_ENV") {
+        let trimmed = env_val.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_owned();
+        }
+    }
+
+    for filename in [".env.local", ".env"] {
+        if let Ok(iter) = dotenvy::from_filename_iter(filename) {
+            for item in iter.flatten() {
+                if item.0 == "APP_ENV" {
+                    let trimmed = item.1.trim();
+                    if !trimmed.is_empty() {
+                        return trimmed.to_owned();
+                    }
+                }
+            }
+        }
+    }
+
+    String::from(env!("APP_DEFAULT_ENV"))
 }
 
 fn require_env(key: &str) -> Result<String> {
