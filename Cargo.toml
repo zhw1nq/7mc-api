@@ -2,7 +2,15 @@
 name = "_7mc-api"
 version = "0.1.2"
 edition = "2024"
+description = "7-Màu Community Backend API"
+authors = ["7-Màu Community"]
 publish = false
+
+[package.metadata.app]
+community = "7-Màu Community"
+short_name = "7-Màu"
+dev_env = "development"
+prod_env = "production"
 
 [[bin]]
 name = "7mc-api"
