@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS `servers` (
+    `id` VARCHAR(36) NOT NULL,
+    `name` VARCHAR(255) NOT NULL,
+    `engine` ENUM('source', 'source2') NOT NULL DEFAULT 'source2',
+    `address` VARCHAR(255) NOT NULL,
+    `port` SMALLINT UNSIGNED NOT NULL DEFAULT 27015,
+    `region` VARCHAR(16) NULL,
+    `rcon_password` VARCHAR(500) NULL,
+    `group_id` VARCHAR(36) NULL,
+    `visibility` ENUM('public', 'hidden', 'unlisted') NOT NULL DEFAULT 'public',
+    `display_order` INT NOT NULL DEFAULT 0,
+    `is_maintenance` BOOLEAN NOT NULL DEFAULT FALSE,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_servers_address_port` (`address`, `port`),
+    KEY `IDX_servers_group_id` (`group_id`),
+    KEY `IDX_servers_visibility_order` (`visibility`, `display_order`),
+    KEY `IDX_servers_region` (`region`),
+    CONSTRAINT `FK_servers_group_id` FOREIGN KEY (`group_id`) REFERENCES `server_groups` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
