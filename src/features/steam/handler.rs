@@ -1,5 +1,7 @@
+use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::response::{IntoResponse, Response};
 use garde::Validate;
 
 use crate::features::steam::dto::{
@@ -74,8 +76,7 @@ pub async fn get_internal_profile(
     tag = "Internal - Steam",
     params(SteamLookupParam, SteamAvatarQuery),
     responses(
-        (status = 200, description = "Steam avatar metadata retrieved", body = ApiResponse<SteamAvatarResponse>),
-        (status = 307, description = "Redirect to Steam avatar CDN"),
+        (status = 200, description = "Steam avatar metadata retrieved or raw image stream"),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Steam avatar not found"),
         (status = 422, description = "Invalid request parameters"),
@@ -131,8 +132,7 @@ pub async fn get_public_profile(
     tag = "Public - Steam",
     params(SteamLookupParam, SteamAvatarQuery),
     responses(
-        (status = 200, description = "Steam avatar metadata retrieved", body = ApiResponse<SteamAvatarResponse>),
-        (status = 307, description = "Redirect to Steam avatar CDN"),
+        (status = 200, description = "Steam avatar metadata retrieved or raw image stream"),
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Steam avatar not found"),
@@ -204,7 +204,45 @@ async fn serve_avatar(
         )));
     }
 
-    Ok(Redirect::temporary(&target_url).into_response())
+    proxy_image(&state.http, &target_url).await
+}
+
+pub(crate) async fn proxy_image(http: &reqwest::Client, url: &str) -> Result<Response, AppError> {
+    let upstream_res =
+        http.get(url).send().await.map_err(|_| {
+            AppError::BadGateway(String::from("Failed to fetch image from upstream"))
+        })?;
+
+    if !upstream_res.status().is_success() {
+        return Err(AppError::BadGateway(format!(
+            "Upstream image host returned status {}",
+            upstream_res.status()
+        )));
+    }
+
+    let mut response_builder = Response::builder().header(
+        CACHE_CONTROL,
+        "public, max-age=86400, s-maxage=86400, stale-while-revalidate=3600",
+    );
+
+    if let Some(content_type) = upstream_res.headers().get(CONTENT_TYPE) {
+        response_builder = response_builder.header(CONTENT_TYPE, content_type);
+    } else {
+        response_builder = response_builder.header(CONTENT_TYPE, "image/jpeg");
+    }
+
+    if let Some(content_length) = upstream_res.headers().get(CONTENT_LENGTH) {
+        response_builder = response_builder.header(CONTENT_LENGTH, content_length);
+    }
+
+    let bytes = upstream_res
+        .bytes()
+        .await
+        .map_err(|_| AppError::BadGateway(String::from("Failed to read upstream image data")))?;
+
+    response_builder
+        .body(Body::from(bytes))
+        .map_err(|err| AppError::Internal(anyhow::anyhow!(err)))
 }
 
 fn map_steam_error(err: SteamServiceError, identifier: &str) -> AppError {

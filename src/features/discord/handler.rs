@@ -1,5 +1,5 @@
 use axum::extract::{Path, Query, State};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Response};
 use garde::Validate;
 
 use crate::features::discord::dto::{
@@ -7,6 +7,7 @@ use crate::features::discord::dto::{
     DiscordLookupParam, DiscordLookupResult,
 };
 use crate::features::discord::service::DiscordServiceError;
+use crate::features::steam::handler::proxy_image;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireAdmin, RequireApiKey, RequireJwt};
 use crate::web::error::AppError;
@@ -95,8 +96,7 @@ pub async fn get_internal_profile(
     tag = "Internal - Discord",
     params(DiscordLookupParam, DiscordAvatarQuery),
     responses(
-        (status = 200, description = "Discord avatar metadata retrieved", body = ApiResponse<DiscordAvatarResponse>),
-        (status = 307, description = "Redirect to Discord avatar or banner CDN"),
+        (status = 200, description = "Discord avatar metadata retrieved or raw image stream"),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Discord avatar not found"),
         (status = 422, description = "Invalid request parameters"),
@@ -155,8 +155,7 @@ pub async fn get_public_profile(
     tag = "Public - Discord",
     params(DiscordLookupParam, DiscordAvatarQuery),
     responses(
-        (status = 200, description = "Discord avatar metadata retrieved", body = ApiResponse<DiscordAvatarResponse>),
-        (status = 307, description = "Redirect to Discord avatar or banner CDN"),
+        (status = 200, description = "Discord avatar metadata retrieved or raw image stream"),
         (status = 401, description = "Unauthorized"),
         (status = 403, description = "Forbidden"),
         (status = 404, description = "Discord avatar not found"),
@@ -234,7 +233,7 @@ async fn serve_avatar(
         )));
     };
 
-    Ok(Redirect::temporary(&url).into_response())
+    proxy_image(&state.http, &url).await
 }
 
 fn map_discord_error(err: DiscordServiceError, identifier: &str) -> AppError {
