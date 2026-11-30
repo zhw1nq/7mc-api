@@ -15,10 +15,9 @@ use crate::features::faceit::client::{
     RawFaceitPlayerResponse,
 };
 use crate::features::faceit::dto::{
-    BasicFaceitData, FaceitAvatarData, FaceitBanItem, FaceitBansData, FaceitBansSummary,
-    FaceitCs2Stats, FaceitGameData, FaceitGameServerPlayerSummary, FaceitInfractions,
-    FaceitInternalLookupResult, FaceitLookupResult, FaceitMatchHistoryItem, FaceitProfileData,
-    FaceitRankingData, FaceitRecentMatch, FaceitStatsData,
+    BasicFaceitData, FaceitAvatarData, FaceitBanItem, FaceitBansData, FaceitGameData,
+    FaceitGameServerPlayerSummary, FaceitInfractions, FaceitInternalLookupResult,
+    FaceitLookupResult, FaceitProfileData, FaceitRankingData, FaceitRecentMatch, FaceitStatsData,
 };
 use crate::features::faceit::identifier::{
     FaceitIdentifierKind, classify_faceit_identifier, format_map_name, normalize_faceit_region,
@@ -180,61 +179,6 @@ impl FaceitService {
         })
     }
 
-    pub async fn get_player_stats(
-        &self,
-        identifier: &str,
-    ) -> Result<FaceitCs2Stats, FaceitServiceError> {
-        let player = self.get_cached_raw_profile_id(identifier).await?;
-        let cache_key = format!("faceit:stats:{player}");
-        let ttl = saturating_ttl_i64(self.cache.stats_ttl_secs);
-        let client = self.client.clone();
-
-        self.cache_wrap(&cache_key, ttl, || async move {
-            let raw = client
-                .get_player_cs2_stats(&player)
-                .await
-                .map_err(FaceitServiceError::from)?
-                .ok_or(FaceitServiceError::NotFound)?;
-            Ok(transform_standalone_stats(&raw))
-        })
-        .await
-    }
-
-    pub async fn get_player_bans(
-        &self,
-        identifier: &str,
-    ) -> Result<FaceitBansSummary, FaceitServiceError> {
-        let player = self.get_cached_raw_profile_id(identifier).await?;
-        let cache_key = format!("faceit:bans:{player}");
-        let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
-        let client = self.client.clone();
-
-        self.cache_wrap(&cache_key, ttl, || async move {
-            let raw = client
-                .get_player_bans(&player)
-                .await
-                .map_err(FaceitServiceError::from)?
-                .ok_or(FaceitServiceError::NotFound)?;
-            Ok(transform_bans_summary(&raw))
-        })
-        .await
-    }
-
-    pub async fn get_player_history(
-        &self,
-        identifier: &str,
-        limit: usize,
-    ) -> Result<Vec<FaceitMatchHistoryItem>, FaceitServiceError> {
-        let player = self.get_cached_raw_profile_id(identifier).await?;
-        let history = self
-            .client
-            .get_player_match_history(&player, limit)
-            .await
-            .map_err(FaceitServiceError::from)?
-            .ok_or(FaceitServiceError::NotFound)?;
-        Ok(history.items.unwrap_or_default())
-    }
-
     pub async fn get_game_server_player_summary(
         &self,
         steam_id: &str,
@@ -308,31 +252,6 @@ impl FaceitService {
         }
 
         Ok(results)
-    }
-
-    async fn get_cached_raw_profile_id(
-        &self,
-        identifier: &str,
-    ) -> Result<String, FaceitServiceError> {
-        let canonical = canonical_identifier_key(identifier);
-        let lookup_key = format!("faceit:lookup:{canonical}");
-        if let Some(lookup) = self
-            .read_cached_only::<FaceitLookupResult>(&lookup_key)
-            .await
-        {
-            return Ok(lookup.profile.player_id);
-        }
-
-        let key = format!("faceit:playerid:{canonical}");
-        let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
-        let client = self.client.clone();
-        let ident_owned = identifier.trim().to_owned();
-
-        self.cache_wrap(&key, ttl, || async move {
-            let raw = fetch_raw_player(&client, &ident_owned).await?;
-            Ok(raw.player_id)
-        })
-        .await
     }
 
     async fn read_cached_only<T: Serialize + DeserializeOwned>(&self, key: &str) -> Option<T> {
@@ -792,55 +711,6 @@ fn build_recent_matches(
     }
 
     out
-}
-
-fn transform_standalone_stats(raw: &RawFaceitCs2StatsResponse) -> FaceitCs2Stats {
-    let Some(lifetime) = raw.lifetime.as_ref() else {
-        return FaceitCs2Stats {
-            matches: None,
-            wins: None,
-            win_rate: None,
-            current_win_streak: None,
-            longest_win_streak: None,
-            kd_ratio: None,
-            headshot_percentage: None,
-            recent_results: Vec::new(),
-        };
-    };
-
-    FaceitCs2Stats {
-        matches: first_stat_str(lifetime, &["Matches"]).and_then(|v| v.parse::<u64>().ok()),
-        wins: first_stat_str(lifetime, &["Wins"]).and_then(|v| v.parse::<u64>().ok()),
-        win_rate: first_stat_str(lifetime, &["Win Rate %"]).and_then(|v| v.parse::<f64>().ok()),
-        current_win_streak: first_stat_str(
-            lifetime,
-            &["Current Win Streak", "Current Winning Streak"],
-        )
-        .and_then(|v| v.parse::<u64>().ok()),
-        longest_win_streak: first_stat_str(
-            lifetime,
-            &["Longest Win Streak", "Longest Winning Streak"],
-        )
-        .and_then(|v| v.parse::<u64>().ok()),
-        kd_ratio: first_stat_str(lifetime, &["Average K/D Ratio", "K/D Ratio"])
-            .and_then(|v| v.parse::<f64>().ok()),
-        headshot_percentage: first_stat_str(
-            lifetime,
-            &["Average Headshots %", "Total Headshots %", "Headshots %"],
-        )
-        .and_then(|v| v.parse::<f64>().ok()),
-        recent_results: extract_recent_results(lifetime.get("Recent Results")),
-    }
-}
-
-fn transform_bans_summary(raw: &RawFaceitBansResponse) -> FaceitBansSummary {
-    let data = build_bans_data(Some(raw));
-    FaceitBansSummary {
-        has_active_ban: data.is_banned,
-        total_bans: data.all_bans.len(),
-        active_ban_reason: data.active_ban.and_then(|b| b.reason),
-        bans: data.all_bans,
-    }
 }
 
 fn build_server_summary_from_lookup(

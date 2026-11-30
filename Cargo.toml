@@ -47,8 +47,7 @@ max_retries = "2"
 retry_base_delay_ms = "300"
 circuit_breaker_threshold = "10"
 circuit_breaker_cooldown_ms = "15000"
-recent_matches_limit = "5"
-history_default_limit = "20"
+recent_matches_limit = "10"
 
 [[bin]]
 name = "7mc-api"

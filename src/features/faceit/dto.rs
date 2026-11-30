@@ -19,12 +19,6 @@ pub struct FaceitAvatarQuery {
     pub json: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize, Validate, IntoParams)]
-pub struct FaceitHistoryQuery {
-    #[garde(range(min = 1, max = 50))]
-    pub limit: Option<u32>,
-}
-
 #[derive(Debug, Deserialize, Validate, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FaceitBatchLookupRequest {
@@ -195,44 +189,6 @@ pub struct FaceitLookupResult {
 pub struct FaceitInternalLookupResult {
     pub lookup: FaceitLookupResult,
     pub raw: serde_json::Value,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FaceitCs2Stats {
-    pub matches: Option<u64>,
-    pub wins: Option<u64>,
-    pub win_rate: Option<f64>,
-    pub current_win_streak: Option<u64>,
-    pub longest_win_streak: Option<u64>,
-    pub kd_ratio: Option<f64>,
-    pub headshot_percentage: Option<f64>,
-    pub recent_results: Vec<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FaceitBansSummary {
-    pub has_active_ban: bool,
-    pub total_bans: usize,
-    pub active_ban_reason: Option<String>,
-    pub bans: Vec<FaceitBanItem>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FaceitMatchHistoryItem {
-    pub match_id: String,
-    pub game_id: Option<String>,
-    pub region: Option<String>,
-    pub match_type: Option<String>,
-    pub game_mode: Option<String>,
-    pub max_players: Option<u32>,
-    pub teams_size: Option<u32>,
-    pub status: Option<String>,
-    pub started_at: Option<i64>,
-    pub finished_at: Option<i64>,
-    pub results: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]

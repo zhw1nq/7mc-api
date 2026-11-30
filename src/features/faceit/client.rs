@@ -7,7 +7,6 @@ use reqwest::{Client, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
-use crate::features::faceit::dto::FaceitMatchHistoryItem;
 use crate::features::faceit::identifier::percent_encode_segment;
 use crate::infra::config::FaceitSettings;
 use crate::infra::redis::RedisStore;
@@ -92,8 +91,15 @@ pub struct RawFaceitBansResponse {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+pub struct RawFaceitMatchHistoryItem {
+    pub match_id: String,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub struct RawFaceitMatchHistoryResponse {
-    pub items: Option<Vec<FaceitMatchHistoryItem>>,
+    pub items: Option<Vec<RawFaceitMatchHistoryItem>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

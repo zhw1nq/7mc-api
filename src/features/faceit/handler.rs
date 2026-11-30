@@ -6,9 +6,9 @@ use axum::response::{IntoResponse, Response};
 use garde::Validate;
 
 use crate::features::faceit::dto::{
-    BasicFaceitData, FaceitAvatarQuery, FaceitAvatarResponse, FaceitBansSummary,
-    FaceitBatchLookupRequest, FaceitCs2Stats, FaceitGameServerPlayerSummary, FaceitHistoryQuery,
-    FaceitInternalLookupResult, FaceitLookupParam, FaceitLookupResult, FaceitMatchHistoryItem,
+    BasicFaceitData, FaceitAvatarQuery, FaceitAvatarResponse, FaceitBatchLookupRequest,
+    FaceitGameServerPlayerSummary, FaceitInternalLookupResult, FaceitLookupParam,
+    FaceitLookupResult,
 };
 use crate::features::faceit::service::FaceitServiceError;
 use crate::infra::state::AppState;
@@ -82,101 +82,6 @@ pub async fn get_internal_faceit_profile(
 
 #[utoipa::path(
     get,
-    path = "/internal/faceit/{identifier}/stats",
-    tag = "Internal - FACEIT",
-    params(FaceitLookupParam),
-    responses(
-        (status = 200, description = "FACEIT CS2 statistics retrieved", body = ApiResponse<FaceitCs2Stats>),
-        (status = 401, description = "Unauthorized"),
-        (status = 404, description = "FACEIT statistics not found"),
-        (status = 422, description = "Invalid identifier"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_internal_faceit_stats(
-    RequireJwt(_claims): RequireJwt,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-) -> Result<ApiJson<FaceitCs2Stats>, AppError> {
-    let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_player_stats(&identifier)
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
-    path = "/internal/faceit/{identifier}/bans",
-    tag = "Internal - FACEIT",
-    params(FaceitLookupParam),
-    responses(
-        (status = 200, description = "FACEIT bans retrieved", body = ApiResponse<FaceitBansSummary>),
-        (status = 401, description = "Unauthorized"),
-        (status = 404, description = "FACEIT bans not found"),
-        (status = 422, description = "Invalid identifier"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_internal_faceit_bans(
-    RequireJwt(_claims): RequireJwt,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-) -> Result<ApiJson<FaceitBansSummary>, AppError> {
-    let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_player_bans(&identifier)
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
-    path = "/internal/faceit/{identifier}/history",
-    tag = "Internal - FACEIT",
-    params(FaceitLookupParam, FaceitHistoryQuery),
-    responses(
-        (status = 200, description = "FACEIT match history retrieved", body = ApiResponse<Vec<FaceitMatchHistoryItem>>),
-        (status = 401, description = "Unauthorized"),
-        (status = 404, description = "FACEIT match history not found"),
-        (status = 422, description = "Invalid request parameters"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_internal_faceit_history(
-    RequireJwt(_claims): RequireJwt,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-    Query(query): Query<FaceitHistoryQuery>,
-) -> Result<ApiJson<Vec<FaceitMatchHistoryItem>>, AppError> {
-    query
-        .validate()
-        .map_err(|err| map_validation_errors(&err))?;
-    let identifier = validate_identifier(&param)?;
-    let limit = resolve_history_limit(&state, &query)?;
-    let data = state
-        .faceit
-        .get_player_history(&identifier, limit)
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
     path = "/internal/faceit/avatar/{identifier}",
     tag = "Internal - FACEIT",
     params(FaceitLookupParam, FaceitAvatarQuery),
@@ -228,107 +133,6 @@ pub async fn get_public_faceit_profile(
     let proxy_prefix = format!("{base_url}/v2/faceit/avatar");
 
     let data = Box::pin(state.faceit.get_lookup_data(&identifier, &proxy_prefix))
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
-    path = "/v2/faceit/{identifier}/stats",
-    tag = "Public - FACEIT",
-    params(FaceitLookupParam),
-    responses(
-        (status = 200, description = "FACEIT CS2 statistics retrieved", body = ApiResponse<FaceitCs2Stats>),
-        (status = 401, description = "Unauthorized"),
-        (status = 403, description = "Forbidden"),
-        (status = 404, description = "FACEIT statistics not found"),
-        (status = 422, description = "Invalid identifier"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_public_faceit_stats(
-    api_key: RequireApiKey,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-) -> Result<ApiJson<FaceitCs2Stats>, AppError> {
-    api_key.require(&["faceit:profile:read"])?;
-    let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_player_stats(&identifier)
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
-    path = "/v2/faceit/{identifier}/bans",
-    tag = "Public - FACEIT",
-    params(FaceitLookupParam),
-    responses(
-        (status = 200, description = "FACEIT bans retrieved", body = ApiResponse<FaceitBansSummary>),
-        (status = 401, description = "Unauthorized"),
-        (status = 403, description = "Forbidden"),
-        (status = 404, description = "FACEIT bans not found"),
-        (status = 422, description = "Invalid identifier"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_public_faceit_bans(
-    api_key: RequireApiKey,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-) -> Result<ApiJson<FaceitBansSummary>, AppError> {
-    api_key.require(&["faceit:profile:read"])?;
-    let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_player_bans(&identifier)
-        .await
-        .map_err(|err| map_faceit_error(err, &identifier))?;
-
-    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
-}
-
-#[utoipa::path(
-    get,
-    path = "/v2/faceit/{identifier}/history",
-    tag = "Public - FACEIT",
-    params(FaceitLookupParam, FaceitHistoryQuery),
-    responses(
-        (status = 200, description = "FACEIT match history retrieved", body = ApiResponse<Vec<FaceitMatchHistoryItem>>),
-        (status = 401, description = "Unauthorized"),
-        (status = 403, description = "Forbidden"),
-        (status = 404, description = "FACEIT match history not found"),
-        (status = 422, description = "Invalid request parameters"),
-        (status = 429, description = "Rate limit exceeded"),
-        (status = 502, description = "FACEIT upstream failure"),
-        (status = 503, description = "FACEIT service unavailable")
-    )
-)]
-pub async fn get_public_faceit_history(
-    api_key: RequireApiKey,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-    Query(query): Query<FaceitHistoryQuery>,
-) -> Result<ApiJson<Vec<FaceitMatchHistoryItem>>, AppError> {
-    api_key.require(&["faceit:profile:read"])?;
-    query
-        .validate()
-        .map_err(|err| map_validation_errors(&err))?;
-    let identifier = validate_identifier(&param)?;
-    let limit = resolve_history_limit(&state, &query)?;
-    let data = state
-        .faceit
-        .get_player_history(&identifier, limit)
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
@@ -531,19 +335,6 @@ fn validate_identifier(param: &FaceitLookupParam) -> Result<String, AppError> {
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
     Ok(trimmed)
-}
-
-fn resolve_history_limit(state: &AppState, query: &FaceitHistoryQuery) -> Result<usize, AppError> {
-    match query.limit {
-        Some(val) => usize::try_from(val).map_err(|_| {
-            AppError::Validation(vec![ApiFieldError {
-                field: String::from("limit"),
-                message: String::from("Invalid history limit"),
-                code: None,
-            }])
-        }),
-        None => Ok(state.config.faceit.history_default_limit),
-    }
 }
 
 fn map_validation_errors(report: &garde::Report) -> AppError {

@@ -23,5 +23,4 @@ presence_cache_capacity = 50000
 [faceit]
 lookup_ttl_secs = 7200
 profile_ttl_secs = 300
-stats_ttl_secs = 600
 basic_ttl_secs = 300

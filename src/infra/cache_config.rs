@@ -39,7 +39,6 @@ pub struct DiscordCacheConfig {
 pub struct FaceitCacheConfig {
     pub lookup_ttl_secs: u64,
     pub profile_ttl_secs: u64,
-    pub stats_ttl_secs: u64,
     pub basic_ttl_secs: u64,
 }
 
@@ -187,7 +186,6 @@ fn take_faceit(
             "profile_ttl_secs",
             "cache",
         )?,
-        stats_ttl_secs: parse_int_field::<u64, _>(&mut keys, "faceit", "stats_ttl_secs", "cache")?,
         basic_ttl_secs: parse_int_field::<u64, _>(&mut keys, "faceit", "basic_ttl_secs", "cache")?,
     };
     ensure_no_unknown_keys(&keys, "faceit")?;

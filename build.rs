@@ -92,7 +92,6 @@ fn main() {
                 "FACEIT_CIRCUIT_BREAKER_COOLDOWN_MS",
             ),
             ("recent_matches_limit", "FACEIT_RECENT_MATCHES_LIMIT"),
-            ("history_default_limit", "FACEIT_HISTORY_DEFAULT_LIMIT"),
         ],
     );
 }

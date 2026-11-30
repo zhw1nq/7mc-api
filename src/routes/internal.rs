@@ -48,11 +48,7 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
     );
 
     let faceit_routes = apply_ip_rate_limit(
-        OpenApiRouter::new()
-            .routes(routes!(faceit_handler::get_internal_faceit_profile))
-            .routes(routes!(faceit_handler::get_internal_faceit_stats))
-            .routes(routes!(faceit_handler::get_internal_faceit_bans))
-            .routes(routes!(faceit_handler::get_internal_faceit_history)),
+        OpenApiRouter::new().routes(routes!(faceit_handler::get_internal_faceit_profile)),
         &config.rate_limits.internal.faceit,
     );
 
