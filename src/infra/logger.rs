@@ -14,9 +14,9 @@ const CRATE_NAME: &str = env!("CARGO_CRATE_NAME");
 pub fn init(is_production: bool, app_name: &str) {
     let filter = match EnvFilter::try_from_default_env() {
         Ok(env_filter) => env_filter,
-        Err(_) if is_production => EnvFilter::new("info"),
+        Err(_) if is_production => EnvFilter::new("http=warn,info"),
         Err(_) => EnvFilter::new(format!(
-            "{CRATE_NAME}=debug,tower_http=debug,sqlx=warn,info"
+            "{CRATE_NAME}=debug,http=info,tower_http=warn,hyper=warn,sqlx=warn,info"
         )),
     };
 
@@ -59,7 +59,7 @@ where
         let now = Local::now().format("%H:%M:%S%.3f");
 
         if has_ansi {
-            write!(writer, "{} ", now.dimmed())?;
+            write!(writer, "{} ", now.bright_black())?;
         } else {
             write!(writer, "{now} ")?;
         }
@@ -77,7 +77,7 @@ where
                     }
                     let name = span.name();
                     if has_ansi {
-                        write!(writer, "{}", name.blue())?;
+                        write!(writer, "{}", name.bright_blue().bold())?;
                     } else {
                         write!(writer, "{name}")?;
                     }
@@ -92,8 +92,9 @@ where
             if has_ansi {
                 match level {
                     Level::ERROR => write!(writer, " {}", message.bright_red().bold())?,
-                    Level::WARN => write!(writer, " {}", message.bright_yellow())?,
-                    _ => write!(writer, " {}", message.bright_white())?,
+                    Level::WARN => write!(writer, " {}", message.bright_yellow().bold())?,
+                    Level::INFO => write!(writer, " {}", message.bright_white().bold())?,
+                    _ => write!(writer, " {}", message.white())?,
                 }
             } else {
                 write!(writer, " {message}")?;
@@ -102,7 +103,12 @@ where
 
         for (key, value) in visitor.fields {
             if has_ansi {
-                write!(writer, " {}={}", key.dimmed(), value.cyan())?;
+                write!(writer, " {}{}", key.bright_white(), "=".bright_black())?;
+                if key == "error" {
+                    write!(writer, "{}", value.bright_red())?;
+                } else {
+                    write!(writer, "{}", value.bright_cyan())?;
+                }
             } else {
                 write!(writer, " {key}={value}")?;
             }
@@ -131,14 +137,24 @@ fn write_target(
 
     let sep = if suffix.is_empty() { "" } else { "::" };
 
-    if has_ansi {
+    if !has_ansi {
+        return write!(writer, " [{prefix}{sep}{suffix}]");
+    }
+
+    if target == "http" {
         write!(
             writer,
             " {}",
-            format_args!("[{prefix}{sep}{suffix}]").magenta().dimmed()
+            format_args!("[{prefix}]").bright_blue().bold()
         )
     } else {
-        write!(writer, " [{prefix}{sep}{suffix}]")
+        write!(
+            writer,
+            " {}",
+            format_args!("[{prefix}{sep}{suffix}]")
+                .bright_magenta()
+                .bold()
+        )
     }
 }
 
@@ -148,11 +164,11 @@ fn write_level(writer: &mut Writer<'_>, level: Level, has_ansi: bool) -> fmt::Re
     }
 
     match level {
-        Level::ERROR => write!(writer, "{}", "ERROR".bright_red().bold()),
-        Level::WARN => write!(writer, "{}", "WARN ".bright_yellow().bold()),
-        Level::INFO => write!(writer, "{}", "INFO ".bright_green().bold()),
-        Level::DEBUG => write!(writer, "{}", "DEBUG".bright_cyan().bold()),
-        Level::TRACE => write!(writer, "{}", "TRACE".bright_magenta().bold()),
+        Level::ERROR => write!(writer, "{}", " ERROR ".on_bright_red().white().bold()),
+        Level::WARN => write!(writer, "{}", " WARN  ".on_bright_yellow().black().bold()),
+        Level::INFO => write!(writer, "{}", " INFO  ".on_bright_green().black().bold()),
+        Level::DEBUG => write!(writer, "{}", " DEBUG ".on_bright_cyan().black().bold()),
+        Level::TRACE => write!(writer, "{}", " TRACE ".on_bright_magenta().black().bold()),
     }
 }
 

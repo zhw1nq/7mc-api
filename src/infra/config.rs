@@ -1,17 +1,36 @@
 use anyhow::{Context, Result, bail};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AppMode {
+    Public,
+    Internal,
+    Server,
+}
+
+impl AppMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Internal => "internal",
+            Self::Server => "server",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub app_env: String,
     pub prod_env: String,
+    pub app_modes: Vec<AppMode>,
     pub app_host: String,
     pub app_port: u16,
     pub app_name: String,
     pub app_version: String,
     pub app_description: String,
     pub community_name: String,
+    #[allow(dead_code)]
     pub app_url: String,
-    pub powered_by: String,
+    pub powered_by: &'static str,
     pub cors_origins: Vec<String>,
     pub database_url: String,
     pub database_max_connections: u32,
@@ -23,6 +42,7 @@ impl AppConfig {
         load_env_files();
 
         let app_env = require_env("APP_ENV")?;
+        let app_modes = parse_app_modes(&require_env("APP_MODES")?)?;
         let app_host = require_env("APP_HOST")?;
         let app_port = parse_required::<u16>("APP_PORT")?;
         let app_name = require_env("APP_NAME")?;
@@ -51,6 +71,7 @@ impl AppConfig {
         Ok(Self {
             app_env,
             prod_env,
+            app_modes,
             app_host,
             app_port,
             app_name,
@@ -58,7 +79,7 @@ impl AppConfig {
             app_description: String::from(env!("CARGO_PKG_DESCRIPTION")),
             community_name: String::from(env!("APP_COMMUNITY")),
             app_url,
-            powered_by: String::from(env!("APP_SHORT_NAME")),
+            powered_by: env!("APP_SHORT_NAME"),
             cors_origins,
             database_url,
             database_max_connections,
@@ -70,9 +91,67 @@ impl AppConfig {
         self.app_env == self.prod_env
     }
 
+    pub fn is_public(&self) -> bool {
+        self.app_modes.contains(&AppMode::Public)
+    }
+
+    pub fn is_internal(&self) -> bool {
+        self.app_modes.contains(&AppMode::Internal)
+    }
+
+    pub fn is_server(&self) -> bool {
+        self.app_modes.contains(&AppMode::Server)
+    }
+
+    pub fn mode_labels(&self) -> Vec<String> {
+        self.app_modes
+            .iter()
+            .map(|mode| mode.as_str().to_owned())
+            .collect()
+    }
+
     pub fn bind_addr(&self) -> String {
         format!("{}:{}", self.app_host, self.app_port)
     }
+}
+
+fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
+    let mut has_public = false;
+    let mut has_internal = false;
+    let mut has_server = false;
+
+    for token in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        match token {
+            "all" => {
+                has_public = true;
+                has_internal = true;
+                has_server = true;
+            }
+            "public" => has_public = true,
+            "internal" => has_internal = true,
+            "server" => has_server = true,
+            other => {
+                bail!("Invalid APP_MODES entry: {other}. Expected public, internal, server, or all")
+            }
+        }
+    }
+
+    let mut modes = Vec::with_capacity(3);
+    if has_public {
+        modes.push(AppMode::Public);
+    }
+    if has_internal {
+        modes.push(AppMode::Internal);
+    }
+    if has_server {
+        modes.push(AppMode::Server);
+    }
+
+    if modes.is_empty() {
+        bail!("APP_MODES must contain at least one mode");
+    }
+
+    Ok(modes)
 }
 
 fn load_env_files() {

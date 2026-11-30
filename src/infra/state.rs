@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use sqlx::MySqlPool;
 
-use crate::core::config::AppConfig;
+use crate::infra::config::AppConfig;
 
 #[derive(Clone)]
 pub struct AppState {
