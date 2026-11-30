@@ -220,30 +220,7 @@ TABLE OF CONTENTS
   Permission  : None (Any authenticated portal user)
   Rate Limit  : [internal.faceit] (15 req/s, burst 45)
   Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
-  Description : Complete FACEIT lookup + raw upstream profile metadata.
-
-[GET /internal/faceit/{identifier}/stats]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`faceit:stats:{playerId}`)
-  Description : Standalone CS2 lifetime statistics.
-
-[GET /internal/faceit/{identifier}/bans]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`faceit:bans:{playerId}`)
-  Description : Standalone player FACEIT ban summary.
-
-[GET /internal/faceit/{identifier}/history]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
-  Description : Recent CS2 match history (`?limit=1..50`, default 20).
+  Description : Complete FACEIT lookup (including 10 recent matches) + raw upstream profile metadata.
 
 [GET /internal/faceit/avatar/{identifier}]
   API Mode    : internal
@@ -267,33 +244,7 @@ TABLE OF CONTENTS
   Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
                 + Per-Key Redis 60s window (quota configured in `api_keys`)
   Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
-  Description : Full FACEIT profile, CS2 rank/ELO, stats, recent matches, and bans.
-
-[GET /v2/faceit/{identifier}/stats]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : faceit:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : L1 Moka + L2 Redis (`faceit:stats:{playerId}`)
-  Description : Standalone CS2 lifetime statistics.
-
-[GET /v2/faceit/{identifier}/bans]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : faceit:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : L1 Moka + L2 Redis (`faceit:bans:{playerId}`)
-  Description : Standalone player FACEIT ban summary.
-
-[GET /v2/faceit/{identifier}/history]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : faceit:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Description : Recent CS2 match history (`?limit=1..50`, default 20).
+  Description : Full FACEIT profile, CS2 rank/ELO, stats, 10 recent matches, and bans.
 
 [GET /v2/faceit/avatar/{identifier}]
   API Mode    : public
