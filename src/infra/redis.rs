@@ -150,4 +150,46 @@ impl RedisStore {
             }
         }
     }
+
+    pub async fn delete_by_pattern(&self, pattern: &str) -> u64 {
+        if !self.pool.is_connected() {
+            return 0;
+        }
+        let full_pattern = self.prefixed(pattern);
+        let mut cursor = String::from("0");
+        let mut deleted_total: u64 = 0;
+
+        for _ in 0..500 {
+            let page = match self
+                .pool
+                .scan_page::<(String, Vec<String>), _, _>(
+                    cursor.as_str(),
+                    full_pattern.as_str(),
+                    Some(200),
+                    None,
+                )
+                .await
+            {
+                Ok(val) => val,
+                Err(err) => {
+                    tracing::warn!(error = %err, pattern, "Redis SCAN failed");
+                    break;
+                }
+            };
+
+            cursor = page.0;
+            if !page.1.is_empty() {
+                match self.pool.del::<u64, _>(page.1).await {
+                    Ok(count) => deleted_total = deleted_total.saturating_add(count),
+                    Err(err) => tracing::warn!(error = %err, pattern, "Redis DEL failed"),
+                }
+            }
+
+            if cursor == "0" {
+                break;
+            }
+        }
+
+        deleted_total
+    }
 }

@@ -6,8 +6,6 @@ fn main() {
 
     let manifest = fs::read_to_string("Cargo.toml").expect("failed to read Cargo.toml");
     let app_meta = parse_metadata_section(&manifest, "[package.metadata.app]");
-    let steam_meta = parse_metadata_section(&manifest, "[package.metadata.steam]");
-    let discord_meta = parse_metadata_section(&manifest, "[package.metadata.discord]");
 
     let community = require_key(&app_meta, "community", "app");
     let short_name = require_key(&app_meta, "short_name", "app");
@@ -27,62 +25,96 @@ fn main() {
     println!("cargo:rustc-env=APP_PROD_ENV={prod_env}");
     println!("cargo:rustc-env=APP_DEFAULT_ENV={default_env}");
 
-    let steam_mappings = [
-        ("api_base_url", "STEAM_API_BASE_URL"),
-        ("community_base_url", "STEAM_COMMUNITY_BASE_URL"),
-        ("default_avatar_hash", "STEAM_DEFAULT_AVATAR_HASH"),
-        ("lookup_cache_ttl_secs", "STEAM_LOOKUP_CACHE_TTL_SECS"),
-        ("vanity_cache_ttl_secs", "STEAM_VANITY_CACHE_TTL_SECS"),
-        ("basic_cache_ttl_secs", "STEAM_BASIC_CACHE_TTL_SECS"),
-        ("local_concurrency", "STEAM_LOCAL_CONCURRENCY"),
-        ("global_concurrency", "STEAM_GLOBAL_CONCURRENCY"),
-        ("semaphore_ttl_secs", "STEAM_SEMAPHORE_TTL_SECS"),
-        ("request_timeout_ms", "STEAM_REQUEST_TIMEOUT_MS"),
-        ("max_retries", "STEAM_MAX_RETRIES"),
-        ("retry_base_delay_ms", "STEAM_RETRY_BASE_DELAY_MS"),
-        (
-            "circuit_breaker_threshold",
-            "STEAM_CIRCUIT_BREAKER_THRESHOLD",
-        ),
-        (
-            "circuit_breaker_cooldown_ms",
-            "STEAM_CIRCUIT_BREAKER_COOLDOWN_MS",
-        ),
-    ];
+    emit_metadata_mappings(
+        &manifest,
+        "steam",
+        &[
+            ("api_base_url", "STEAM_API_BASE_URL"),
+            ("community_base_url", "STEAM_COMMUNITY_BASE_URL"),
+            ("default_avatar_hash", "STEAM_DEFAULT_AVATAR_HASH"),
+            ("lookup_cache_ttl_secs", "STEAM_LOOKUP_CACHE_TTL_SECS"),
+            ("vanity_cache_ttl_secs", "STEAM_VANITY_CACHE_TTL_SECS"),
+            ("basic_cache_ttl_secs", "STEAM_BASIC_CACHE_TTL_SECS"),
+            ("local_concurrency", "STEAM_LOCAL_CONCURRENCY"),
+            ("global_concurrency", "STEAM_GLOBAL_CONCURRENCY"),
+            ("semaphore_ttl_secs", "STEAM_SEMAPHORE_TTL_SECS"),
+            ("request_timeout_ms", "STEAM_REQUEST_TIMEOUT_MS"),
+            ("max_retries", "STEAM_MAX_RETRIES"),
+            ("retry_base_delay_ms", "STEAM_RETRY_BASE_DELAY_MS"),
+            (
+                "circuit_breaker_threshold",
+                "STEAM_CIRCUIT_BREAKER_THRESHOLD",
+            ),
+            (
+                "circuit_breaker_cooldown_ms",
+                "STEAM_CIRCUIT_BREAKER_COOLDOWN_MS",
+            ),
+        ],
+    );
 
-    for (key, env_name) in steam_mappings {
-        let value = require_key(&steam_meta, key, "steam");
-        println!("cargo:rustc-env={env_name}={value}");
-    }
+    emit_metadata_mappings(
+        &manifest,
+        "discord",
+        &[
+            ("api_base_url", "DISCORD_API_BASE_URL"),
+            ("cdn_base_url", "DISCORD_CDN_BASE_URL"),
+            ("lookup_cache_ttl_secs", "DISCORD_LOOKUP_CACHE_TTL_SECS"),
+            (
+                "collectible_cache_ttl_secs",
+                "DISCORD_COLLECTIBLE_CACHE_TTL_SECS",
+            ),
+            ("basic_cache_ttl_secs", "DISCORD_BASIC_CACHE_TTL_SECS"),
+            ("local_concurrency", "DISCORD_LOCAL_CONCURRENCY"),
+            ("global_concurrency", "DISCORD_GLOBAL_CONCURRENCY"),
+            ("semaphore_ttl_secs", "DISCORD_SEMAPHORE_TTL_SECS"),
+            ("request_timeout_ms", "DISCORD_REQUEST_TIMEOUT_MS"),
+            ("max_retries", "DISCORD_MAX_RETRIES"),
+            ("retry_base_delay_ms", "DISCORD_RETRY_BASE_DELAY_MS"),
+            (
+                "circuit_breaker_threshold",
+                "DISCORD_CIRCUIT_BREAKER_THRESHOLD",
+            ),
+            (
+                "circuit_breaker_cooldown_ms",
+                "DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS",
+            ),
+            ("presence_cache_capacity", "DISCORD_PRESENCE_CACHE_CAPACITY"),
+        ],
+    );
 
-    let discord_mappings = [
-        ("api_base_url", "DISCORD_API_BASE_URL"),
-        ("cdn_base_url", "DISCORD_CDN_BASE_URL"),
-        ("lookup_cache_ttl_secs", "DISCORD_LOOKUP_CACHE_TTL_SECS"),
-        (
-            "collectible_cache_ttl_secs",
-            "DISCORD_COLLECTIBLE_CACHE_TTL_SECS",
-        ),
-        ("basic_cache_ttl_secs", "DISCORD_BASIC_CACHE_TTL_SECS"),
-        ("local_concurrency", "DISCORD_LOCAL_CONCURRENCY"),
-        ("global_concurrency", "DISCORD_GLOBAL_CONCURRENCY"),
-        ("semaphore_ttl_secs", "DISCORD_SEMAPHORE_TTL_SECS"),
-        ("request_timeout_ms", "DISCORD_REQUEST_TIMEOUT_MS"),
-        ("max_retries", "DISCORD_MAX_RETRIES"),
-        ("retry_base_delay_ms", "DISCORD_RETRY_BASE_DELAY_MS"),
-        (
-            "circuit_breaker_threshold",
-            "DISCORD_CIRCUIT_BREAKER_THRESHOLD",
-        ),
-        (
-            "circuit_breaker_cooldown_ms",
-            "DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS",
-        ),
-        ("presence_cache_capacity", "DISCORD_PRESENCE_CACHE_CAPACITY"),
-    ];
+    emit_metadata_mappings(
+        &manifest,
+        "faceit",
+        &[
+            ("api_base_url", "FACEIT_API_BASE_URL"),
+            ("lookup_cache_ttl_secs", "FACEIT_LOOKUP_CACHE_TTL_SECS"),
+            ("profile_cache_ttl_secs", "FACEIT_PROFILE_CACHE_TTL_SECS"),
+            ("stats_cache_ttl_secs", "FACEIT_STATS_CACHE_TTL_SECS"),
+            ("basic_cache_ttl_secs", "FACEIT_BASIC_CACHE_TTL_SECS"),
+            ("local_concurrency", "FACEIT_LOCAL_CONCURRENCY"),
+            ("global_concurrency", "FACEIT_GLOBAL_CONCURRENCY"),
+            ("semaphore_ttl_secs", "FACEIT_SEMAPHORE_TTL_SECS"),
+            ("request_timeout_ms", "FACEIT_REQUEST_TIMEOUT_MS"),
+            ("max_retries", "FACEIT_MAX_RETRIES"),
+            ("retry_base_delay_ms", "FACEIT_RETRY_BASE_DELAY_MS"),
+            (
+                "circuit_breaker_threshold",
+                "FACEIT_CIRCUIT_BREAKER_THRESHOLD",
+            ),
+            (
+                "circuit_breaker_cooldown_ms",
+                "FACEIT_CIRCUIT_BREAKER_COOLDOWN_MS",
+            ),
+            ("recent_matches_limit", "FACEIT_RECENT_MATCHES_LIMIT"),
+        ],
+    );
+}
 
-    for (key, env_name) in discord_mappings {
-        let value = require_key(&discord_meta, key, "discord");
+fn emit_metadata_mappings(manifest: &str, section: &str, mappings: &[(&str, &str)]) {
+    let header = format!("[package.metadata.{section}]");
+    let meta = parse_metadata_section(manifest, &header);
+    for (key, env_name) in mappings {
+        let value = require_key(&meta, key, section);
         println!("cargo:rustc-env={env_name}={value}");
     }
 }

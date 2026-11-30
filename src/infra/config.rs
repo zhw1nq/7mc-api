@@ -182,6 +182,86 @@ impl DiscordSettings {
 }
 
 #[derive(Clone, Debug)]
+pub struct FaceitSettings {
+    pub api_key: Option<String>,
+    pub api_base_url: &'static str,
+    pub lookup_cache_ttl_secs: u64,
+    pub profile_cache_ttl_secs: u64,
+    pub stats_cache_ttl_secs: u64,
+    pub basic_cache_ttl_secs: u64,
+    pub local_concurrency: usize,
+    pub global_concurrency: u64,
+    pub semaphore_ttl_secs: i64,
+    pub request_timeout_ms: u64,
+    pub max_retries: u32,
+    pub retry_base_delay_ms: u64,
+    pub circuit_breaker_threshold: u32,
+    pub circuit_breaker_cooldown_ms: u64,
+    pub recent_matches_limit: usize,
+}
+
+impl FaceitSettings {
+    fn from_build_env(api_key: Option<String>) -> Result<Self> {
+        Ok(Self {
+            api_key,
+            api_base_url: env!("FACEIT_API_BASE_URL"),
+            lookup_cache_ttl_secs: parse_compile_u64(
+                "FACEIT_LOOKUP_CACHE_TTL_SECS",
+                env!("FACEIT_LOOKUP_CACHE_TTL_SECS"),
+            )?,
+            profile_cache_ttl_secs: parse_compile_u64(
+                "FACEIT_PROFILE_CACHE_TTL_SECS",
+                env!("FACEIT_PROFILE_CACHE_TTL_SECS"),
+            )?,
+            stats_cache_ttl_secs: parse_compile_u64(
+                "FACEIT_STATS_CACHE_TTL_SECS",
+                env!("FACEIT_STATS_CACHE_TTL_SECS"),
+            )?,
+            basic_cache_ttl_secs: parse_compile_u64(
+                "FACEIT_BASIC_CACHE_TTL_SECS",
+                env!("FACEIT_BASIC_CACHE_TTL_SECS"),
+            )?,
+            local_concurrency: usize::try_from(parse_compile_u64(
+                "FACEIT_LOCAL_CONCURRENCY",
+                env!("FACEIT_LOCAL_CONCURRENCY"),
+            )?)?,
+            global_concurrency: parse_compile_u64(
+                "FACEIT_GLOBAL_CONCURRENCY",
+                env!("FACEIT_GLOBAL_CONCURRENCY"),
+            )?,
+            semaphore_ttl_secs: i64::try_from(parse_compile_u64(
+                "FACEIT_SEMAPHORE_TTL_SECS",
+                env!("FACEIT_SEMAPHORE_TTL_SECS"),
+            )?)?,
+            request_timeout_ms: parse_compile_u64(
+                "FACEIT_REQUEST_TIMEOUT_MS",
+                env!("FACEIT_REQUEST_TIMEOUT_MS"),
+            )?,
+            max_retries: u32::try_from(parse_compile_u64(
+                "FACEIT_MAX_RETRIES",
+                env!("FACEIT_MAX_RETRIES"),
+            )?)?,
+            retry_base_delay_ms: parse_compile_u64(
+                "FACEIT_RETRY_BASE_DELAY_MS",
+                env!("FACEIT_RETRY_BASE_DELAY_MS"),
+            )?,
+            circuit_breaker_threshold: u32::try_from(parse_compile_u64(
+                "FACEIT_CIRCUIT_BREAKER_THRESHOLD",
+                env!("FACEIT_CIRCUIT_BREAKER_THRESHOLD"),
+            )?)?,
+            circuit_breaker_cooldown_ms: parse_compile_u64(
+                "FACEIT_CIRCUIT_BREAKER_COOLDOWN_MS",
+                env!("FACEIT_CIRCUIT_BREAKER_COOLDOWN_MS"),
+            )?,
+            recent_matches_limit: usize::try_from(parse_compile_u64(
+                "FACEIT_RECENT_MATCHES_LIMIT",
+                env!("FACEIT_RECENT_MATCHES_LIMIT"),
+            )?)?,
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct AppConfig {
     pub app_env: String,
     pub prod_env: String,
@@ -204,10 +284,12 @@ pub struct AppConfig {
     pub jwt_access_secret: String,
     pub jwt_issuer: String,
     pub auth_dev_skip: bool,
+    pub api_server_key: String,
     pub rate_limits: RateLimitSettings,
     pub swagger_enabled: bool,
     pub steam: SteamSettings,
     pub discord: DiscordSettings,
+    pub faceit: FaceitSettings,
 }
 
 impl AppConfig {
@@ -230,10 +312,12 @@ impl AppConfig {
         let jwt_access_secret = require_env("JWT_ACCESS_SECRET")?;
         let jwt_issuer = require_env("JWT_ISSUER")?;
         let auth_dev_skip = parse_required::<bool>("AUTH_DEV_SKIP")?;
+        let api_server_key = require_env("API_SERVER_KEY")?;
         let rate_limit_config_path = require_env("RATE_LIMIT_CONFIG_PATH")?;
         let rate_limits = RateLimitSettings::from_file(&rate_limit_config_path)?;
         let swagger_enabled = parse_required::<bool>("SWAGGER_ENABLED")?;
         let steam_api_key = parse_optional_env("STEAM_API_KEY");
+        let faceit_api_key = parse_optional_env("FACEIT_API_KEY");
         let discord_selfbot_token = parse_optional_env("DISCORD_SELFBOT_TOKEN");
         let discord_bot_token = parse_optional_env("DISCORD_BOT_TOKEN");
         let discord_guild_id = parse_optional_env("DISCORD_GUILD_ID");
@@ -254,6 +338,9 @@ impl AppConfig {
         if app_env == prod_env && auth_dev_skip {
             bail!("AUTH_DEV_SKIP must be false in production");
         }
+        if app_env == prod_env && api_server_key.len() < 16 {
+            bail!("API_SERVER_KEY must be at least 16 characters in production");
+        }
         if app_env == prod_env && cors_origins.iter().any(|origin| origin.contains('*')) {
             bail!("CORS_ORIGINS must not contain wildcard '*' in production");
         }
@@ -265,6 +352,7 @@ impl AppConfig {
             discord_guild_id,
             discord_gateway_enabled,
         )?;
+        let faceit = FaceitSettings::from_build_env(faceit_api_key)?;
 
         Ok(Self {
             app_env,
@@ -287,10 +375,12 @@ impl AppConfig {
             jwt_access_secret,
             jwt_issuer,
             auth_dev_skip,
+            api_server_key,
             rate_limits,
             swagger_enabled,
             steam,
             discord,
+            faceit,
         })
     }
 

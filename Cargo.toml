@@ -44,6 +44,22 @@ circuit_breaker_threshold = "10"
 circuit_breaker_cooldown_ms = "15000"
 presence_cache_capacity = "50000"
 
+[package.metadata.faceit]
+api_base_url = "https://open.faceit.com/data/v4"
+lookup_cache_ttl_secs = "7200"
+profile_cache_ttl_secs = "300"
+stats_cache_ttl_secs = "600"
+basic_cache_ttl_secs = "300"
+local_concurrency = "30"
+global_concurrency = "60"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+recent_matches_limit = "5"
+
 [[bin]]
 name = "7mc-api"
 path = "src/main.rs"

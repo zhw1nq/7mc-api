@@ -16,6 +16,8 @@ pub struct PublicRateLimits {
     pub steam_avatar: RateLimitPolicy,
     pub discord: RateLimitPolicy,
     pub discord_avatar: RateLimitPolicy,
+    pub faceit: RateLimitPolicy,
+    pub faceit_avatar: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -26,6 +28,9 @@ pub struct InternalRateLimits {
     pub basic_discord: RateLimitPolicy,
     pub discord: RateLimitPolicy,
     pub discord_avatar: RateLimitPolicy,
+    pub basic_faceit: RateLimitPolicy,
+    pub faceit: RateLimitPolicy,
+    pub faceit_avatar: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +54,8 @@ impl RateLimitSettings {
             steam_avatar: take_policy(&mut sections, "public.steam_avatar")?,
             discord: take_policy(&mut sections, "public.discord")?,
             discord_avatar: take_policy(&mut sections, "public.discord_avatar")?,
+            faceit: take_policy(&mut sections, "public.faceit")?,
+            faceit_avatar: take_policy(&mut sections, "public.faceit_avatar")?,
         };
         let internal = InternalRateLimits {
             basic_steam: take_policy(&mut sections, "internal.basic_steam")?,
@@ -57,6 +64,9 @@ impl RateLimitSettings {
             basic_discord: take_policy(&mut sections, "internal.basic_discord")?,
             discord: take_policy(&mut sections, "internal.discord")?,
             discord_avatar: take_policy(&mut sections, "internal.discord_avatar")?,
+            basic_faceit: take_policy(&mut sections, "internal.basic_faceit")?,
+            faceit: take_policy(&mut sections, "internal.faceit")?,
+            faceit_avatar: take_policy(&mut sections, "internal.faceit_avatar")?,
         };
 
         if let Some(unknown) = sections.keys().next() {
