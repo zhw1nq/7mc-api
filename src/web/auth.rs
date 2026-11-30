@@ -13,9 +13,6 @@ use crate::infra::state::AppState;
 use crate::web::dev_skip;
 use crate::web::error::AppError;
 
-const API_KEY_CACHE_TTL_SECS: i64 = 300;
-const ADMIN_ACCESS_CACHE_TTL_SECS: i64 = 60;
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ApiKeyPrincipal {
     pub id: String,
@@ -291,7 +288,13 @@ async fn validate_api_key(state: &AppState, raw_key: &str) -> Result<ApiKeyPrinc
             is_active: row.is_active,
         };
 
-        store_cached_json(state, &cache_key, &data, API_KEY_CACHE_TTL_SECS).await;
+        store_cached_json(
+            state,
+            &cache_key,
+            &data,
+            state.config.cache.auth.api_key_ttl_secs,
+        )
+        .await;
         data
     };
 
@@ -476,7 +479,13 @@ async fn resolve_admin_principal(
         is_system: false,
     };
 
-    store_cached_json(state, &cache_key, &principal, ADMIN_ACCESS_CACHE_TTL_SECS).await;
+    store_cached_json(
+        state,
+        &cache_key,
+        &principal,
+        state.config.cache.auth.admin_access_ttl_secs,
+    )
+    .await;
     Ok(principal)
 }
 

@@ -3,6 +3,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::infra::cache_control_config::CacheControlPolicy;
 use crate::web::middleware::current_response_info;
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -61,6 +62,7 @@ pub struct ApiJson<T> {
     pub message: String,
     pub data: Option<T>,
     pub meta: Option<PaginationMeta>,
+    pub cache_control: Option<String>,
 }
 
 impl ApiJson<EmptyData> {
@@ -70,6 +72,7 @@ impl ApiJson<EmptyData> {
             message: message.into(),
             data: None,
             meta: None,
+            cache_control: None,
         }
     }
 }
@@ -81,6 +84,7 @@ impl<T> ApiJson<T> {
             message: String::from("Request successful"),
             data: Some(data),
             meta: None,
+            cache_control: None,
         }
     }
 
@@ -90,7 +94,14 @@ impl<T> ApiJson<T> {
             message: message.into(),
             data: Some(data),
             meta: None,
+            cache_control: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_cache(mut self, policy: &CacheControlPolicy) -> Self {
+        self.cache_control = Some(policy.header_value());
+        self
     }
 }
 
@@ -111,12 +122,20 @@ where
         };
 
         match sonic_rs::to_vec(&envelope) {
-            Ok(bytes) => (
-                self.status,
-                [(header::CONTENT_TYPE, "application/json")],
-                bytes,
-            )
-                .into_response(),
+            Ok(bytes) => {
+                let mut res = (
+                    self.status,
+                    [(header::CONTENT_TYPE, "application/json")],
+                    bytes,
+                )
+                    .into_response();
+                if let Some(ref cc) = self.cache_control
+                    && let Ok(val) = header::HeaderValue::from_str(cc)
+                {
+                    res.headers_mut().insert(header::CACHE_CONTROL, val);
+                }
+                res
+            }
             Err(err) => {
                 tracing::error!(error = %err, "Failed to serialize API response");
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
