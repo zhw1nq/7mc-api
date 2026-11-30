@@ -9,11 +9,13 @@ Stack: Rust Edition 2024, Axum 0.8, SQLx (MySQL), Fred (Redis), Utoipa, Garde.
 - Wrap all shell commands: `bash -c "<cmd> > cmd-output.txt 2>&1"`, then read `cmd-output.txt`.
 
 ## Architecture
+- Crate layout: `src/lib.rs` exports app modules & `run()`; `src/main.rs` is a thin entrypoint; `tests/` holds integration tests.
 - Handlers return `Result<ApiJson<T>, AppError>`. Never construct ad-hoc JSON responses.
-- Layers: `src/core/` -> `src/features/<domain>/` -> `src/routes/`.
-- `src/core/` holds infra only (`config`, `db`, `redis`, `error`, `response`) and must never import `features/` or `routes/`.
-- `src/features/<domain>/` owns `model.rs`, `dto.rs`, `repo.rs`, `service.rs`, `handler.rs`. Never query another domain's tables directly; call its service.
-- `src/routes/` binds routers, OpenAPI, and auth layers only; versioned API endpoints use `/v2/` prefix; no business logic.
+- Layers: `src/infra/` -> `src/web/` -> `src/features/<domain>/` -> `src/routes/`.
+- `src/infra/` holds infra & shared state (`config`, `logger`, `db`, `redis`, `http`, `state`) and must never import `web/`, `features/`, or `routes/`.
+- `src/web/` holds shared HTTP contracts (`response`, `error`, `extractors`, `middleware`, `auth`, `rate_limit`) and must never import `features/` or `routes/`.
+- `src/features/<domain>/` uses vertical slices and creates only the files that domain needs (`dto.rs`, `handler.rs`, `service.rs`; add `model.rs` + `repo.rs` for DB domains, `client.rs` for external APIs). Never query another domain's tables directly; call its service.
+- `src/routes/` binds routers, OpenAPI, and auth layers only (`public.rs` `/v2/`, `internal.rs` `/internal/`, `server.rs` `/server/`); no business logic.
 - Schema changes go in `migrations/*.sql` only; never alter schema at runtime.
 - Load and validate env once in `AppConfig` at startup; never call `std::env::var` in features.
 - Protected handlers must take an auth extractor (`RequireServerKey`, `RequireAdmin`, `RequireApiKey`).
