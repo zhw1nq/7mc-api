@@ -1,12 +1,25 @@
 7MC-API ENDPOINTS AND PERMISSIONS REFERENCE
 ===========================================
 
-This document lists all HTTP endpoints in 7mc-api, their API modes, authentication guards,
-required RBAC permissions or API key scopes, and rate-limiting policies.
+This document provides a clean, structured reference of all HTTP endpoints across 7mc-api,
+categorized by service mode and feature domain.
 
---------------------------------------------------------------------------------
-1. SYSTEM AND HEALTH ENDPOINTS
---------------------------------------------------------------------------------
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. SYSTEM & HEALTH
+2. STEAM SERVICE
+   2.1. Basic (Internal Portal - CORS Allowlist)
+   2.2. Authenticated (Internal - JWT)
+   2.3. External API (Public v2 - API Key)
+3. DISCORD SERVICE
+   3.1. Basic (Internal Portal - CORS Allowlist)
+   3.2. Authenticated & Admin (Internal - JWT)
+   3.3. External API (Public v2 - API Key)
+
+================================================================================
+1. SYSTEM & HEALTH ENDPOINTS
+================================================================================
 
 [GET /]
   API Mode    : all
@@ -20,145 +33,158 @@ required RBAC permissions or API key scopes, and rate-limiting policies.
   Auth Guard  : None
   Permission  : None
   Rate Limit  : None
-  Description : Public liveness and database health check.
+  Description : Public health check and database connectivity probe.
 
 [GET /internal/health]
   API Mode    : internal
   Auth Guard  : None
   Permission  : None
   Rate Limit  : None
-  Description : Internal portal liveness and database health check.
+  Description : Internal health check and database connectivity probe.
 
 [GET /server/health]
   API Mode    : server
   Auth Guard  : None
   Permission  : None
   Rate Limit  : None
-  Description : Game server liveness and database health check.
+  Description : Dedicated game server health check and connectivity probe.
+
+================================================================================
+2. STEAM SERVICE
+================================================================================
 
 --------------------------------------------------------------------------------
-2. INTERNAL BASIC ENDPOINTS (LOW-OVERHEAD PORTAL ROUTES)
+2.1. Steam Basic (Low-overhead Portal)
 --------------------------------------------------------------------------------
 
 [GET /internal/basic/steam/{identifier}]
   API Mode    : internal
-  Auth Guard  : None (Protected by CORS allowlist for configured portal origins)
+  Auth Guard  : None (CORS protected for allowed portal origins)
   Permission  : None
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.basic]` (50 req/s, burst 200)
-  Cache       : L1 Moka (lookup TTL) + L2 Redis (`steam:basic:{steamId64}` or `steam:lookup:{steamId64}`)
-  Description : Lightweight Steam identity and summary payload (`steamId64`, `displayName`,
-                `avatarUrl`, `vanityUrl`, `profileUrl`).
+  Rate Limit  : [internal.basic_steam] (50 req/s, burst 200)
+  Cache       : L1 Moka + L2 Redis (`steam:basic:{steamId64}` or `steam:lookup:{steamId64}`)
+  Description : Lightweight Steam identity summary (steamId64, displayName, avatarUrl,
+                vanityUrl, profileUrl).
 
 --------------------------------------------------------------------------------
-3. INTERNAL FULL ENDPOINTS (AUTHENTICATED PORTAL)
+2.2. Steam Internal Authenticated (JWT)
 --------------------------------------------------------------------------------
 
 [GET /internal/steam/{identifier}]
   API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT verified with HS256 + 2-tier revocation;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated user with valid JWT)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.steam]` (15 req/s, burst 45)
-  Cache       : L1 Moka (lookup TTL) + L2 Redis (`steam:lookup:{steamId64}`)
-  Description : Full Steam lookup payload (`profile`, `avatar`, `identities`, `details`,
-                `bans`, `friends`, `games`, `playtime`).
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.steam] (15 req/s, burst 45)
+  Cache       : L1 Moka + L2 Redis (`steam:lookup:{steamId64}`)
+  Description : Complete Steam profile, bans, friend list, games, and playtime metrics.
 
 [GET /internal/steam/avatar/{identifier}]
   API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT verified with HS256 + 2-tier revocation;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated user with valid JWT)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.avatar]` (50 req/s, burst 200)
-  Cache       : Shared with full Steam lookup cache (`steam:lookup:{steamId64}`) or `steam:avatar:{steamId64}`
-  Description : Returns temporary redirect (HTTP 307) to Steam CDN by default, or JSON
-                avatar metadata when `?format=json`, `?size=json`, `?json=true`, or `.json`
-                suffix is provided. Supports `?size=small|medium|full|large|json`.
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.steam_avatar] (50 req/s, burst 200)
+  Cache       : Steam lookup cache or `steam:avatar:{steamId64}`
+  Description : Streams raw binary avatar image directly (HTTP 200 with Cache-Control).
+                When query parameter format=json, size=json, json=true, or .json suffix
+                is provided, returns structured JSON metadata. Supports ?size=small|medium|full.
 
 --------------------------------------------------------------------------------
-4. PUBLIC V2 ENDPOINTS (EXTERNAL INTEGRATIONS)
+2.3. Steam External API (Public v2 - API Key)
 --------------------------------------------------------------------------------
 
 [GET /v2/steam/{identifier}]
   API Mode    : public
-  Auth Guard  : RequireApiKey (`X-API-KEY` header, SHA-256 lookup in MariaDB `api_keys`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Scope       : steam:profile:read (Wildcard `*` or exact scope match in `api_keys.scopes`)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[public.steam]` (10 req/s, burst 60)
-                + Per-Key Redis 60s Window (`api_keys.rate_limit_per_minute` requests per minute)
-  Cache       : L1 Moka (lookup TTL) + L2 Redis (`steam:lookup:{steamId64}`)
-  Description : Full Steam lookup payload for external clients.
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : steam:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.steam] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : L1 Moka + L2 Redis (`steam:lookup:{steamId64}`)
+  Description : Complete Steam profile lookup for external integrations.
 
 [GET /v2/steam/avatar/{identifier}]
   API Mode    : public
-  Auth Guard  : RequireApiKey (`X-API-KEY` header, SHA-256 lookup in MariaDB `api_keys`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Scope       : steam:avatar:read (Wildcard `*` or exact scope match in `api_keys.scopes`)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[public.avatar]` (30 req/s, burst 100)
-                + Per-Key Redis 60s Window (`api_keys.rate_limit_per_minute` requests per minute)
-  Cache       : Shared with full Steam lookup cache (`steam:lookup:{steamId64}`) or `steam:avatar:{steamId64}`
-  Description : Returns temporary redirect (HTTP 307) to Steam CDN by default, or JSON
-                avatar metadata when `?format=json`, `?size=json`, `?json=true`, or `.json`
-                suffix is provided. Supports `?size=small|medium|full|large|json`.
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : steam:avatar:read (or `*`)
+  Rate Limit  : IP Throttle via [public.steam_avatar] (30 req/s, burst 100)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : Steam lookup cache or `steam:avatar:{steamId64}`
+  Description : Streams raw binary avatar image directly (HTTP 200 with Cache-Control).
+                When query parameter format=json, size=json, json=true, or .json suffix
+                is provided, returns structured JSON metadata. Supports ?size=small|medium|full.
+
+================================================================================
+3. DISCORD SERVICE
+================================================================================
 
 --------------------------------------------------------------------------------
-5. DISCORD ENDPOINTS (BASIC / INTERNAL / PUBLIC V2)
+3.1. Discord Basic (Low-overhead Portal)
 --------------------------------------------------------------------------------
 
 [GET /internal/basic/discord/{identifier}]
   API Mode    : internal
-  Auth Guard  : None (Protected by CORS allowlist for configured portal origins)
+  Auth Guard  : None (CORS protected for allowed portal origins)
   Permission  : None
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.basic_discord]` (50 req/s, burst 200)
-  Cache       : L1 Moka + L2 Redis (`discord:basic:{userId}` or `discord:lookup:{userId}`) + Live Gateway Presence
-  Description : Lightweight Discord profile summary (`id`, `username`, `globalName`,
-                `avatarUrl`, `bannerUrl`, `presenceStatus`, `profileUrl`).
+  Rate Limit  : [internal.basic_discord] (50 req/s, burst 200)
+  Cache       : L1 Moka + L2 Redis (`discord:basic:{userId}` or `discord:lookup:{userId}`)
+                + Live Gateway Presence cache
+  Description : Lightweight Discord summary (id, username, globalName, avatarUrl,
+                bannerUrl, presenceStatus, profileUrl).
 
-[GET /internal/discord/gateway/status]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in non-production
-                when AUTH_DEV_SKIP=true)
-  Permission  : discord.gateway.read
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.discord]` (15 req/s, burst 45)
-  Description : Real-time Discord Bot Gateway WebSocket connection status (`connected`,
-                `presenceCacheSize`, `reconnectAttempts`).
+--------------------------------------------------------------------------------
+3.2. Discord Internal Authenticated (JWT)
+--------------------------------------------------------------------------------
 
 [GET /internal/discord/{identifier}]
   API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT verified with HS256 + 2-tier revocation;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated user with valid JWT)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.discord]` (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`) + Live Gateway Presence
-  Description : Full Discord lookup payload (`presence`, `profile`, `avatar`, `badges`,
-                `collectibles`, `clan`, `premium`).
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.discord] (15 req/s, burst 45)
+  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`)
+                + Live Gateway Presence cache
+  Description : Full Discord user lookup including live presence, badges, collectible
+                avatar decorations, profile effects, nameplates, clan badges, and nitro status.
 
 [GET /internal/discord/avatar/{identifier}]
   API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT verified with HS256 + 2-tier revocation;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated user with valid JWT)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[internal.discord_avatar]` (50 req/s, burst 200)
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.discord_avatar] (50 req/s, burst 200)
   Cache       : Shared with `discord:lookup:{userId}`
-  Description : Returns temporary redirect (HTTP 307) to Discord CDN (`?type=avatar|banner`)
-                or JSON avatar metadata when `?format=json`, `?json=true`, or `.json` suffix is provided.
+  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
+                Accepts ?type=avatar|banner to choose the asset.
+                When query parameter format=json, json=true, or .json suffix is provided,
+                returns structured JSON metadata.
+
+[GET /internal/discord/gateway/status]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : discord.gateway.read
+  Rate Limit  : [internal.discord] (15 req/s, burst 45)
+  Description : Live Discord Bot Gateway WebSocket status (connected, presenceCacheSize,
+                reconnectAttempts).
+
+--------------------------------------------------------------------------------
+3.3. Discord External API (Public v2 - API Key)
+--------------------------------------------------------------------------------
 
 [GET /v2/discord/{identifier}]
   API Mode    : public
-  Auth Guard  : RequireApiKey (`X-API-KEY` header, SHA-256 lookup in MariaDB `api_keys`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Scope       : discord:profile:read (Wildcard `*` or exact scope match in `api_keys.scopes`)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[public.discord]` (10 req/s, burst 60)
-                + Per-Key Redis 60s Window (`api_keys.rate_limit_per_minute` requests per minute)
-  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`) + Live Gateway Presence
-  Description : Full Discord lookup payload for external clients.
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : discord:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.discord] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`)
+                + Live Gateway Presence cache
+  Description : Full Discord user profile lookup for external integrations.
 
 [GET /v2/discord/avatar/{identifier}]
   API Mode    : public
-  Auth Guard  : RequireApiKey (`X-API-KEY` header, SHA-256 lookup in MariaDB `api_keys`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Scope       : discord:avatar:read (Wildcard `*` or exact scope match in `api_keys.scopes`)
-  Rate Limit  : IP Throttle via `config/rate-limits.toml` `[public.discord_avatar]` (30 req/s, burst 100)
-                + Per-Key Redis 60s Window (`api_keys.rate_limit_per_minute` requests per minute)
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : discord:avatar:read (or `*`)
+  Rate Limit  : IP Throttle via [public.discord_avatar] (30 req/s, burst 100)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
   Cache       : Shared with `discord:lookup:{userId}`
-  Description : Returns temporary redirect (HTTP 307) to Discord CDN (`?type=avatar|banner`)
-                or JSON avatar metadata when `?format=json`, `?json=true`, or `.json` suffix is provided.
+  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
+                Accepts ?type=avatar|banner to choose the asset.
+                When query parameter format=json, json=true, or .json suffix is provided,
+                returns structured JSON metadata.
