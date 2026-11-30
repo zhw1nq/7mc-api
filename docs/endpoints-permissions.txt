@@ -18,7 +18,7 @@ TABLE OF CONTENTS
    3.3. External API (Public v2 - API Key)
 4. FACEIT SERVICE
    4.1. Basic (Internal Portal - CORS Allowlist)
-   4.2. Authenticated & Admin (Internal - JWT)
+   4.2. Authenticated (Internal - JWT)
    4.3. External API (Public v2 - API Key)
    4.4. Game Server API (Server - Server Key)
 
@@ -211,7 +211,7 @@ TABLE OF CONTENTS
   Description : Lightweight FACEIT summary (name, level, avatar, link).
 
 --------------------------------------------------------------------------------
-4.2. FACEIT Internal Authenticated & Admin (JWT)
+4.2. FACEIT Internal Authenticated (JWT)
 --------------------------------------------------------------------------------
 
 [GET /internal/faceit/{identifier}]
@@ -255,13 +255,6 @@ TABLE OF CONTENTS
                 Accepts ?type=avatar|cover to choose the asset.
                 When query parameter format=json, json=true, or .json suffix is provided,
                 returns structured JSON metadata.
-
-[POST /internal/faceit/purge-cache/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : faceit.cache.purge
-  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
-  Description : Invalidates L1 Moka and deletes L2 Redis entries matching player identifier/ID.
 
 --------------------------------------------------------------------------------
 4.3. FACEIT External API (Public v2 - API Key)
