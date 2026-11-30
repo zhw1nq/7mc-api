@@ -280,3 +280,58 @@ TABLE OF CONTENTS
   Rate Limit  : None
   Cache       : L1 Moka + L2 Redis (`faceit:server:{steamId}`)
   Description : Batch compact FACEIT lookup for up to 32 SteamID64s in one request.
+
+================================================================================
+5. CS2 CATALOG SERVICE (INTERNAL ADMIN ONLY)
+================================================================================
+
+[GET /internal/cs2/data/status]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.data.read
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Description : Cache coverage status across all 28 supported languages (17 categories each)
+                plus active or last background sync job status.
+
+[GET /internal/cs2/data/languages]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.data.read
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Description : List metadata for all 28 supported CS2 catalog languages (including `th`).
+
+[POST /internal/cs2/data/sync]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.data.sync
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Description : Triggers non-blocking background warm-up sync for specified languages (or all 28)
+                with conditional ETag fetches stored on local disk (`CS2_DATA_DIR`).
+
+[DELETE /internal/cs2/data/cache]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.cache.invalidate
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Description : Purges CS2 catalog local disk files, L1 item cache, and Redis `cs2:meta:*`/`cs2:item:*`
+                keys (all or filtered by `?language=`).
+
+[GET /internal/cs2/data/{language}/item/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.data.read
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Cache       : L1 Moka + L2 Redis (`cs2:item:{language}:{id}`) + prefix-indexed local disk lookup
+  Description : Lookup a single CS2 item by unique ID across all 17 categories in the target language.
+
+[GET /internal/cs2/data/{language}/{category}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : cs2.data.read
+  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
+  Cache       : Local disk JSON (`CS2_DATA_DIR`) + Redis metadata (`cs2:meta:{language}:{category}`)
+  Description : Dedicated REST endpoints for all 17 upstream categories (`skins`,
+                `skins-not-grouped`, `stickers`, `sticker-slabs`, `keychains`, `collections`,
+                `crates`, `keys`, `collectibles`, `agents`, `patches`, `graffiti`, `music-kits`,
+                `base-weapons`, `highlights`, `pets`, `inventory`) plus generic `{category}` route.
+                Streams raw JSON without AST deserialization when `?search=` is omitted.
