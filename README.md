@@ -21,6 +21,7 @@ cp .env.example .env.development
 Currently required by core startup:
 
 - `APP_ENV` (`development` or `production`)
+- `APP_MODES` (comma-separated: `public,internal,server`, single mode like `server`, or `all`)
 - `APP_HOST` (e.g. `0.0.0.0`)
 - `APP_PORT` (default `3110` in `.env.example`)
 - `APP_NAME` (`7mc-api`)
@@ -36,13 +37,21 @@ Optional tracing override:
 
 ## Database & Migrations
 
-Migrations live in `migrations/` as reversible `.up.sql` / `.down.sql` pairs using `CREATE TABLE IF NOT EXISTS`. The application **does not** run migrations automatically at startup.
+Migrations live in `migrations/` as reversible `.up.sql` / `.down.sql` pairs using `CREATE TABLE IF NOT EXISTS` and are embedded into the binary at compile time via `sqlx::migrate!`. Running the server normally **does not** execute migrations at startup.
 
-- **Fresh local development database** (requires `sqlx-cli` built with `mysql`/`rustls`):
+- **Run / inspect / revert migrations in development** (automatically loads `.env.development` via `AppConfig`):
 
 ```bash
-sqlx database create
-sqlx migrate run
+cargo run -- migrate
+cargo run -- migrate status
+cargo run -- migrate revert
+```
+
+- **Run migrations in production** (after building release binary, loads `.env.production` or `APP_ENV=production`):
+
+```bash
+./7mc-api migrate
+./7mc-api migrate status
 ```
 
 - **Existing live MariaDB**: Do not run destructive migrations; all `.up.sql` definitions are guarded with `IF NOT EXISTS` to stay compatible with existing tables.
@@ -60,7 +69,7 @@ cargo run
 To customize log verbosity:
 
 ```bash
-RUST_LOG=debug,tower_http=debug,sqlx=warn cargo run
+RUST_LOG=debug,http=debug,tower_http=warn,sqlx=warn cargo run
 ```
 
 ### 2. Verify Endpoints Locally
@@ -69,10 +78,17 @@ Once `Server started` appears in the logs (default port `3110`):
 
 ```bash
 curl -s http://localhost:3110/
-curl -s http://localhost:3110/health
 curl -s http://localhost:3110/v2/health
-curl -s http://localhost:3110/health/live
-curl -s http://localhost:3110/health/ready
+curl -s http://localhost:3110/internal/health
+curl -s http://localhost:3110/server/health
+```
+
+You can also run a single mode locally to test isolation:
+
+```bash
+APP_MODES=public cargo run
+APP_MODES=internal APP_PORT=3112 cargo run
+APP_MODES=server APP_PORT=3113 cargo run
 ```
 
 When `SWAGGER_ENABLED=true`, interactive API docs are served at:
@@ -173,7 +189,8 @@ journalctl -u 7mc-api -f
 
 ### 4. Reverse Proxy & Health Probe
 
-Point Nginx/Caddy to `127.0.0.1:3110` and configure load balancer or uptime checks against:
+Point Nginx/Caddy to `127.0.0.1:3110` and configure load balancer or uptime checks per enabled mode:
 
-- Liveness: `GET /health/live`
-- Readiness (verifies MariaDB ping): `GET /health/ready`
+- Public: `GET /v2/health`
+- Internal: `GET /internal/health`
+- Server: `GET /server/health`
