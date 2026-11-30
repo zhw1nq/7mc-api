@@ -12,10 +12,10 @@ use crate::features::faceit::dto::{
     FaceitPurgeCacheData,
 };
 use crate::features::faceit::service::FaceitServiceError;
-use crate::features::steam::handler::proxy_image;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireAdmin, RequireApiKey, RequireJwt, RequireServerKey};
 use crate::web::error::AppError;
+use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
 #[utoipa::path(
@@ -509,7 +509,12 @@ async fn serve_avatar(
         )));
     };
 
-    proxy_image(&state.http, &url).await
+    proxy_image(
+        &state.http,
+        &url,
+        &state.config.cache_control.media.faceit_avatar,
+    )
+    .await
 }
 
 fn map_faceit_error(err: FaceitServiceError, identifier: &str) -> AppError {

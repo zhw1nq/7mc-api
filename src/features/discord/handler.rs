@@ -7,10 +7,10 @@ use crate::features::discord::dto::{
     DiscordLookupParam, DiscordLookupResult,
 };
 use crate::features::discord::service::DiscordServiceError;
-use crate::features::steam::handler::proxy_image;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireAdmin, RequireApiKey, RequireJwt};
 use crate::web::error::AppError;
+use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
 #[utoipa::path(
@@ -233,7 +233,12 @@ async fn serve_avatar(
         )));
     };
 
-    proxy_image(&state.http, &url).await
+    proxy_image(
+        &state.http,
+        &url,
+        &state.config.cache_control.media.discord_avatar,
+    )
+    .await
 }
 
 fn map_discord_error(err: DiscordServiceError, identifier: &str) -> AppError {
