@@ -1,9 +1,13 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler;
 use crate::infra::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(handler::health_server))
+    OpenApiRouter::new()
+        .routes(routes!(handler::health_server))
+        .routes(routes!(faceit_handler::get_server_player_summary))
+        .routes(routes!(faceit_handler::post_server_batch_lookup))
 }

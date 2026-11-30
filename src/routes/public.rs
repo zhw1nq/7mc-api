@@ -2,6 +2,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::features::discord::handler as discord_handler;
+use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler as health_handler;
 use crate::features::steam::handler as steam_handler;
 use crate::infra::config::AppConfig;
@@ -29,10 +30,26 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         &config.rate_limits.public.discord_avatar,
     );
 
+    let faceit_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(faceit_handler::get_public_profile))
+            .routes(routes!(faceit_handler::get_public_stats))
+            .routes(routes!(faceit_handler::get_public_bans))
+            .routes(routes!(faceit_handler::get_public_history)),
+        &config.rate_limits.public.faceit,
+    );
+
+    let faceit_avatar_routes = apply_ip_rate_limit(
+        OpenApiRouter::new().routes(routes!(faceit_handler::get_public_avatar)),
+        &config.rate_limits.public.faceit_avatar,
+    );
+
     OpenApiRouter::new()
         .routes(routes!(health_handler::health_public))
         .merge(steam_routes)
         .merge(steam_avatar_routes)
         .merge(discord_routes)
         .merge(discord_avatar_routes)
+        .merge(faceit_routes)
+        .merge(faceit_avatar_routes)
 }
