@@ -199,6 +199,7 @@ pub struct FaceitSettings {
     pub circuit_breaker_threshold: u32,
     pub circuit_breaker_cooldown_ms: u64,
     pub recent_matches_limit: usize,
+    pub history_default_limit: usize,
 }
 
 impl FaceitSettings {
@@ -257,6 +258,10 @@ impl FaceitSettings {
             recent_matches_limit: usize::try_from(parse_compile_u64(
                 "FACEIT_RECENT_MATCHES_LIMIT",
                 env!("FACEIT_RECENT_MATCHES_LIMIT"),
+            )?)?,
+            history_default_limit: usize::try_from(parse_compile_u64(
+                "FACEIT_HISTORY_DEFAULT_LIMIT",
+                env!("FACEIT_HISTORY_DEFAULT_LIMIT"),
             )?)?,
         })
     }
