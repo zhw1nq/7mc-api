@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use crate::infra::state::AppState;
 use crate::web::dev_skip;
@@ -171,6 +172,57 @@ impl FromRequestParts<AppState> for RequireAdmin {
         let principal = resolve_admin_principal(state, &claims).await?;
         Ok(Self(Some(principal)))
     }
+}
+
+pub struct RequireServerKey;
+
+impl FromRequestParts<AppState> for RequireServerKey {
+    type Rejection = AppError;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> impl std::future::Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(check_server_key_header(parts, state))
+    }
+}
+
+fn check_server_key_header(parts: &Parts, state: &AppState) -> Result<RequireServerKey, AppError> {
+    if dev_skip::is_auth_skipped(&state.config) {
+        return Ok(RequireServerKey);
+    }
+
+    let provided = parts
+        .headers
+        .get("x-api-serverkey")
+        .and_then(|val| val.to_str().ok())
+        .map(str::trim)
+        .filter(|val| !val.is_empty())
+        .ok_or_else(|| {
+            AppError::Unauthorized(String::from(
+                "Missing Server API key. Provide X-API-SERVERKEY header.",
+            ))
+        })?;
+
+    if !verify_server_key(provided, &state.config.api_server_key) {
+        return Err(AppError::Unauthorized(String::from(
+            "Invalid Server API key.",
+        )));
+    }
+
+    Ok(RequireServerKey)
+}
+
+pub fn verify_server_key(provided: &str, expected: &str) -> bool {
+    let provided_bytes = provided.as_bytes();
+    let expected_bytes = expected.as_bytes();
+    if provided_bytes.is_empty()
+        || expected_bytes.is_empty()
+        || provided_bytes.len() != expected_bytes.len()
+    {
+        return false;
+    }
+    bool::from(provided_bytes.ct_eq(expected_bytes))
 }
 
 pub fn match_scope(assigned_scope: &str, required_scope: &str) -> bool {
@@ -508,7 +560,7 @@ struct AdminAccessRow {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_permission, match_scope};
+    use super::{has_permission, match_scope, verify_server_key};
 
     #[test]
     fn scope_matcher_handles_colons_dots_and_wildcards() {
@@ -531,5 +583,19 @@ mod tests {
             &scopes,
             &["steam:profile:read", "faceit:profile:read"]
         ));
+    }
+
+    #[test]
+    fn server_key_verification_is_exact_and_non_empty() {
+        assert!(verify_server_key(
+            "secret-server-key-123",
+            "secret-server-key-123"
+        ));
+        assert!(!verify_server_key(
+            "secret-server-key-124",
+            "secret-server-key-123"
+        ));
+        assert!(!verify_server_key("short", "secret-server-key-123"));
+        assert!(!verify_server_key("", ""));
     }
 }
