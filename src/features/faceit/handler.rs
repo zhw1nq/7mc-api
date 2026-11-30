@@ -415,7 +415,7 @@ pub async fn get_server_faceit_player(
 
 #[utoipa::path(
     post,
-    path = "/server/faceit/batch-lookup",
+    path = "/server/faceit/player/batch-lookup",
     tag = "Server - FACEIT",
     request_body = FaceitBatchLookupRequest,
     responses(
