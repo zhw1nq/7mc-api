@@ -101,6 +101,9 @@ pub async fn purge_cs2_cache(
     Query(query): Query<Cs2PurgeQuery>,
 ) -> Result<ApiJson<Cs2PurgeResponse>, AppError> {
     admin.require(&["cs2.cache.invalidate"])?;
+    query
+        .validate()
+        .map_err(|err| map_validation_errors(&err))?;
     let target = match query.language.as_deref() {
         Some(raw) if !raw.trim().is_empty() => Some(parse_language(raw)?),
         _ => None,
@@ -131,6 +134,9 @@ pub async fn get_cs2_item_by_id(
 ) -> Result<ApiJson<Value>, AppError> {
     admin.require(&["cs2.data.read"])?;
     param
+        .validate()
+        .map_err(|err| map_validation_errors(&err))?;
+    query
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
     let language = parse_language(&param.language)?;
@@ -469,6 +475,9 @@ async fn serve_category(
     category: Cs2Category,
     query: &Cs2Query,
 ) -> Result<Response, AppError> {
+    query
+        .validate()
+        .map_err(|err| map_validation_errors(&err))?;
     let language = parse_language(raw_language)?;
     let refresh = parse_refresh_flag(query.refresh.as_deref())?;
     let search = query

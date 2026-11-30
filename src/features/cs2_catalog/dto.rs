@@ -23,21 +23,24 @@ pub struct Cs2ItemParam {
     pub id: String,
 }
 
-#[derive(Debug, Default, Deserialize, IntoParams)]
+#[derive(Debug, Default, Deserialize, Validate, IntoParams)]
 pub struct Cs2Query {
+    #[garde(length(max = 16))]
     pub refresh: Option<String>,
+    #[garde(length(max = 128))]
     pub search: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize, IntoParams)]
+#[derive(Debug, Default, Deserialize, Validate, IntoParams)]
 pub struct Cs2PurgeQuery {
+    #[garde(length(max = 16))]
     pub language: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Validate, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Cs2SyncRequest {
-    #[garde(length(max = 28))]
+    #[garde(length(max = 28), inner(length(min = 1, max = 16)))]
     pub languages: Option<Vec<String>>,
 }
 
