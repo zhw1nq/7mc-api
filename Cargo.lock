@@ -21,6 +21,7 @@ dependencies = [
  "owo-colors",
  "rand 0.10.4",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

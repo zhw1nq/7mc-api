@@ -12,6 +12,38 @@ short_name = "7-Màu"
 dev_env = "development"
 prod_env = "production"
 
+[package.metadata.steam]
+api_base_url = "https://api.steampowered.com"
+community_base_url = "https://steamcommunity.com"
+default_avatar_hash = "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"
+lookup_cache_ttl_secs = "300"
+vanity_cache_ttl_secs = "600"
+basic_cache_ttl_secs = "300"
+local_concurrency = "50"
+global_concurrency = "100"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+
+[package.metadata.discord]
+api_base_url = "https://ptb.discord.com/api/v9"
+cdn_base_url = "https://cdn.discordapp.com"
+lookup_cache_ttl_secs = "300"
+collectible_cache_ttl_secs = "3600"
+basic_cache_ttl_secs = "300"
+local_concurrency = "20"
+global_concurrency = "60"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+presence_cache_capacity = "50000"
+
 [[bin]]
 name = "7mc-api"
 path = "src/main.rs"
@@ -47,6 +79,7 @@ hex = "0.4"
 subtle = "2.6"
 rand = "0.10"
 reqwest = { version = "0.13", features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 twilight-gateway = "0.18"
 twilight-model = "0.18"
 
