@@ -1,0 +1,49 @@
+[public.steam]
+enabled = true
+per_second = 10
+burst_size = 60
+
+[public.avatar]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[public.discord]
+enabled = true
+per_second = 10
+burst_size = 60
+
+[public.discord_avatar]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.basic]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.steam]
+enabled = true
+per_second = 15
+burst_size = 45
+
+[internal.avatar]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.basic_discord]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.discord]
+enabled = true
+per_second = 15
+burst_size = 45
+
+[internal.discord_avatar]
+enabled = true
+per_second = 50
+burst_size = 200
