@@ -13,16 +13,16 @@ pub struct RateLimitPolicy {
 #[derive(Clone, Copy, Debug)]
 pub struct PublicRateLimits {
     pub steam: RateLimitPolicy,
-    pub avatar: RateLimitPolicy,
+    pub steam_avatar: RateLimitPolicy,
     pub discord: RateLimitPolicy,
     pub discord_avatar: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct InternalRateLimits {
-    pub basic: RateLimitPolicy,
+    pub basic_steam: RateLimitPolicy,
     pub steam: RateLimitPolicy,
-    pub avatar: RateLimitPolicy,
+    pub steam_avatar: RateLimitPolicy,
     pub basic_discord: RateLimitPolicy,
     pub discord: RateLimitPolicy,
     pub discord_avatar: RateLimitPolicy,
@@ -46,14 +46,14 @@ impl RateLimitSettings {
 
         let public = PublicRateLimits {
             steam: take_policy(&mut sections, "public.steam")?,
-            avatar: take_policy(&mut sections, "public.avatar")?,
+            steam_avatar: take_policy(&mut sections, "public.steam_avatar")?,
             discord: take_policy(&mut sections, "public.discord")?,
             discord_avatar: take_policy(&mut sections, "public.discord_avatar")?,
         };
         let internal = InternalRateLimits {
-            basic: take_policy(&mut sections, "internal.basic")?,
+            basic_steam: take_policy(&mut sections, "internal.basic_steam")?,
             steam: take_policy(&mut sections, "internal.steam")?,
-            avatar: take_policy(&mut sections, "internal.avatar")?,
+            steam_avatar: take_policy(&mut sections, "internal.steam_avatar")?,
             basic_discord: take_policy(&mut sections, "internal.basic_discord")?,
             discord: take_policy(&mut sections, "internal.discord")?,
             discord_avatar: take_policy(&mut sections, "internal.discord_avatar")?,

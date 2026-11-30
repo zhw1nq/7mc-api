@@ -11,7 +11,7 @@ use crate::web::rate_limit::apply_ip_rate_limit;
 pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
     let basic_steam_routes = apply_ip_rate_limit(
         OpenApiRouter::new().routes(routes!(steam_handler::get_basic_steam)),
-        &config.rate_limits.internal.basic,
+        &config.rate_limits.internal.basic_steam,
     );
 
     let steam_routes = apply_ip_rate_limit(
@@ -21,7 +21,7 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
 
     let steam_avatar_routes = apply_ip_rate_limit(
         OpenApiRouter::new().routes(routes!(steam_handler::get_internal_avatar)),
-        &config.rate_limits.internal.avatar,
+        &config.rate_limits.internal.steam_avatar,
     );
 
     let basic_discord_routes = apply_ip_rate_limit(

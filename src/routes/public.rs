@@ -16,7 +16,7 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
 
     let steam_avatar_routes = apply_ip_rate_limit(
         OpenApiRouter::new().routes(routes!(steam_handler::get_public_avatar)),
-        &config.rate_limits.public.avatar,
+        &config.rate_limits.public.steam_avatar,
     );
 
     let discord_routes = apply_ip_rate_limit(
