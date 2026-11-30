@@ -1,88 +1,69 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 
-use crate::core::db;
-use crate::core::response::{ApiJson, ApiResponse};
-use crate::features::health::dto::{
-    DbHealthStatus, HealthResponse, LivenessResponse, RootInfoResponse,
-};
-use crate::state::AppState;
+use crate::features::health::dto::{DbHealthStatus, HealthResponse};
+use crate::infra::config::AppMode;
+use crate::infra::db;
+use crate::infra::state::AppState;
+use crate::web::response::{ApiJson, ApiResponse, EmptyData};
 
 #[utoipa::path(
     get,
     path = "/",
     tag = "System",
     responses(
-        (status = 200, description = "Service info", body = ApiResponse<RootInfoResponse>)
+        (status = 200, description = "Welcome message", body = ApiResponse<EmptyData>)
     )
 )]
-pub async fn root(State(state): State<AppState>) -> ApiJson<RootInfoResponse> {
-    ApiJson::ok(RootInfoResponse {
-        service: state.config.app_name.clone(),
-        community: state.config.community_name.clone(),
-        version: state.config.app_version.clone(),
-        environment: state.config.app_env.clone(),
-        url: state.config.app_url.clone(),
-    })
-}
-
-#[utoipa::path(
-    get,
-    path = "/health",
-    tag = "Health",
-    responses(
-        (status = 200, description = "All checks healthy", body = ApiResponse<HealthResponse>),
-        (status = 503, description = "Service degraded", body = ApiResponse<HealthResponse>)
-    )
-)]
-pub async fn health(State(state): State<AppState>) -> ApiJson<HealthResponse> {
-    check_mariadb(&state).await
+pub async fn root(State(state): State<AppState>) -> ApiJson<EmptyData> {
+    ApiJson::message(format!("Welcome to {} API", state.config.community_name))
 }
 
 #[utoipa::path(
     get,
     path = "/v2/health",
-    tag = "Health",
+    tag = "Public",
     responses(
-        (status = 200, description = "All checks healthy", body = ApiResponse<HealthResponse>),
+        (status = 200, description = "Public API healthy", body = ApiResponse<HealthResponse>),
         (status = 503, description = "Service degraded", body = ApiResponse<HealthResponse>)
     )
 )]
-pub async fn health_v2(State(state): State<AppState>) -> ApiJson<HealthResponse> {
-    check_mariadb(&state).await
+pub async fn health_public(State(state): State<AppState>) -> ApiJson<HealthResponse> {
+    check_mariadb(&state, AppMode::Public).await
 }
 
 #[utoipa::path(
     get,
-    path = "/health/ready",
-    tag = "Health",
+    path = "/internal/health",
+    tag = "Internal",
     responses(
-        (status = 200, description = "Service ready", body = ApiResponse<HealthResponse>),
-        (status = 503, description = "Service not ready", body = ApiResponse<HealthResponse>)
+        (status = 200, description = "Internal API healthy", body = ApiResponse<HealthResponse>),
+        (status = 503, description = "Service degraded", body = ApiResponse<HealthResponse>)
     )
 )]
-pub async fn readiness(State(state): State<AppState>) -> ApiJson<HealthResponse> {
-    check_mariadb(&state).await
+pub async fn health_internal(State(state): State<AppState>) -> ApiJson<HealthResponse> {
+    check_mariadb(&state, AppMode::Internal).await
 }
 
 #[utoipa::path(
     get,
-    path = "/health/live",
-    tag = "Health",
+    path = "/server/health",
+    tag = "Server",
     responses(
-        (status = 200, description = "Service alive", body = ApiResponse<LivenessResponse>)
+        (status = 200, description = "Game server API healthy", body = ApiResponse<HealthResponse>),
+        (status = 503, description = "Service degraded", body = ApiResponse<HealthResponse>)
     )
 )]
-pub async fn liveness() -> ApiJson<LivenessResponse> {
-    ApiJson::ok(LivenessResponse {
-        status: String::from("ok"),
-    })
+pub async fn health_server(State(state): State<AppState>) -> ApiJson<HealthResponse> {
+    check_mariadb(&state, AppMode::Server).await
 }
 
-async fn check_mariadb(state: &AppState) -> ApiJson<HealthResponse> {
+async fn check_mariadb(state: &AppState, mode: AppMode) -> ApiJson<HealthResponse> {
+    let mode_label = Some(mode.as_str().to_owned());
     match db::ping(&state.db).await {
         Ok(latency_ms) => ApiJson::ok(HealthResponse {
             status: String::from("ok"),
+            mode: mode_label,
             mariadb: DbHealthStatus {
                 status: String::from("up"),
                 driver: String::from("mariadb"),
@@ -101,6 +82,7 @@ async fn check_mariadb(state: &AppState) -> ApiJson<HealthResponse> {
                 StatusCode::SERVICE_UNAVAILABLE,
                 HealthResponse {
                     status: String::from("degraded"),
+                    mode: mode_label,
                     mariadb: DbHealthStatus {
                         status: String::from("down"),
                         driver: String::from("mariadb"),

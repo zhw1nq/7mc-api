@@ -1,22 +1,27 @@
+mod internal;
+mod public;
+mod server;
+
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware;
-use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, Predicate, SizeAbove};
+use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::timeout::TimeoutLayer;
-use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use utoipa_scalar::{Scalar, Servable};
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::core::error::AppError;
-use crate::core::middleware::{RequestMetaConfig, request_context_middleware};
 use crate::features::health::handler;
-use crate::state::AppState;
+use crate::infra::state::AppState;
+use crate::web::error::AppError;
+use crate::web::middleware::{RequestMetaConfig, request_context_middleware};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -26,20 +31,26 @@ use crate::state::AppState;
         description = env!("CARGO_PKG_DESCRIPTION")
     ),
     tags(
-        (name = "System", description = "Service metadata"),
-        (name = "Health", description = "MariaDB and service health checks")
+        (name = "System", description = "Service welcome")
     )
 )]
 struct ApiDoc;
 
 pub fn build_router(state: AppState) -> Router {
-    let (api_router, mut openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .routes(routes!(handler::root))
-        .routes(routes!(handler::health))
-        .routes(routes!(handler::health_v2))
-        .routes(routes!(handler::readiness))
-        .routes(routes!(handler::liveness))
-        .split_for_parts();
+    let mut api_builder =
+        OpenApiRouter::with_openapi(ApiDoc::openapi()).routes(routes!(handler::root));
+
+    if state.config.is_public() {
+        api_builder = api_builder.merge(public::router());
+    }
+    if state.config.is_internal() {
+        api_builder = api_builder.merge(internal::router());
+    }
+    if state.config.is_server() {
+        api_builder = api_builder.merge(server::router());
+    }
+
+    let (api_router, mut openapi) = api_builder.split_for_parts();
 
     openapi.info.title.clone_from(&state.config.app_name);
     openapi.info.version.clone_from(&state.config.app_version);
@@ -52,6 +63,7 @@ pub fn build_router(state: AppState) -> Router {
             .merge(Scalar::with_url("/scalar", openapi));
     }
 
+    let enable_browser_cors = state.config.is_public() || state.config.is_internal();
     let allowed_origins: Vec<HeaderValue> = state
         .config
         .cors_origins
@@ -59,37 +71,45 @@ pub fn build_router(state: AppState) -> Router {
         .filter_map(|origin| HeaderValue::from_str(origin).ok())
         .collect();
 
-    let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::list(allowed_origins))
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-            Method::OPTIONS,
-        ])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
-        .allow_credentials(true);
-
     let meta_config = RequestMetaConfig::from(state.config.as_ref());
 
-    router
+    let compression = CompressionLayer::new()
+        .quality(CompressionLevel::Fastest)
+        .compress_when(DefaultPredicate::new().and(SizeAbove::new(1024)));
+
+    let router = router
         .fallback(not_found_handler)
         .with_state(state)
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(
             meta_config,
             request_context_middleware,
         ))
-        .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
         ))
-        .layer(CompressionLayer::new())
-        .layer(cors)
+        .layer(compression);
+
+    if enable_browser_cors {
+        let cors = CorsLayer::new()
+            .allow_origin(AllowOrigin::list(allowed_origins))
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+                Method::OPTIONS,
+            ])
+            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
+            .allow_credentials(true);
+        router.layer(cors)
+    } else {
+        router
+    }
 }
 
 async fn not_found_handler() -> AppError {
-    AppError::NotFound(String::from("Route not found"))
+    AppError::RouteNotFound(String::from("Route not found"))
 }
