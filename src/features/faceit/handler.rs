@@ -9,11 +9,10 @@ use crate::features::faceit::dto::{
     BasicFaceitData, FaceitAvatarQuery, FaceitAvatarResponse, FaceitBansSummary,
     FaceitBatchLookupRequest, FaceitCs2Stats, FaceitGameServerPlayerSummary, FaceitHistoryQuery,
     FaceitInternalLookupResult, FaceitLookupParam, FaceitLookupResult, FaceitMatchHistoryItem,
-    FaceitPurgeCacheData,
 };
 use crate::features::faceit::service::FaceitServiceError;
 use crate::infra::state::AppState;
-use crate::web::auth::{RequireAdmin, RequireApiKey, RequireJwt, RequireServerKey};
+use crate::web::auth::{RequireApiKey, RequireJwt, RequireServerKey};
 use crate::web::error::AppError;
 use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
@@ -200,29 +199,6 @@ pub async fn get_internal_faceit_avatar(
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/internal/faceit/avatar");
     Box::pin(serve_avatar(&state, &param, &query, &proxy_prefix)).await
-}
-
-#[utoipa::path(
-    post,
-    path = "/internal/faceit/purge-cache/{identifier}",
-    tag = "Internal - FACEIT",
-    params(FaceitLookupParam),
-    responses(
-        (status = 200, description = "FACEIT cache purged", body = ApiResponse<FaceitPurgeCacheData>),
-        (status = 401, description = "Unauthorized"),
-        (status = 403, description = "Forbidden"),
-        (status = 422, description = "Invalid identifier")
-    )
-)]
-pub async fn purge_internal_faceit_cache(
-    admin: RequireAdmin,
-    State(state): State<AppState>,
-    Path(param): Path<FaceitLookupParam>,
-) -> Result<ApiJson<FaceitPurgeCacheData>, AppError> {
-    admin.require(&["faceit.cache.purge"])?;
-    let identifier = validate_identifier(&param)?;
-    let deleted_count = state.faceit.purge_cache(&identifier).await;
-    Ok(ApiJson::ok(FaceitPurgeCacheData { deleted_count }))
 }
 
 #[utoipa::path(

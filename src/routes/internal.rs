@@ -52,8 +52,7 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
             .routes(routes!(faceit_handler::get_internal_faceit_profile))
             .routes(routes!(faceit_handler::get_internal_faceit_stats))
             .routes(routes!(faceit_handler::get_internal_faceit_bans))
-            .routes(routes!(faceit_handler::get_internal_faceit_history))
-            .routes(routes!(faceit_handler::purge_internal_faceit_cache)),
+            .routes(routes!(faceit_handler::get_internal_faceit_history)),
         &config.rate_limits.internal.faceit,
     );
 

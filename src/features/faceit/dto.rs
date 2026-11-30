@@ -267,9 +267,3 @@ pub struct FaceitGameServerPlayerSummary {
     pub challenger: bool,
     pub adr: Option<String>,
 }
-
-#[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FaceitPurgeCacheData {
-    pub deleted_count: u64,
-}

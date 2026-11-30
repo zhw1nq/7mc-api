@@ -277,46 +277,6 @@ impl FaceitService {
         Ok(results)
     }
 
-    pub async fn purge_cache(&self, identifier: &str) -> u64 {
-        let lower = identifier.trim().to_ascii_lowercase();
-        let direct_keys = [
-            format!("faceit:lookup:{lower}"),
-            format!("faceit:profile:{lower}"),
-            format!("faceit:basic:{lower}"),
-            format!("faceit:server:{}", identifier.trim()),
-            format!("faceit:playerid:{lower}"),
-        ];
-
-        for key in &direct_keys {
-            self.coalesce_cache.invalidate(key).await;
-        }
-
-        let mut deleted = self
-            .redis
-            .delete_by_pattern(&format!("faceit:*{lower}*"))
-            .await;
-
-        if let Ok(raw_player) = fetch_raw_player(&self.client, identifier.trim()).await {
-            let pid_lower = raw_player.player_id.to_ascii_lowercase();
-            let pid_keys = [
-                format!("faceit:stats:{pid_lower}"),
-                format!("faceit:bans:{pid_lower}"),
-                format!("faceit:lookup:{pid_lower}"),
-                format!("faceit:profile:{pid_lower}"),
-            ];
-            for key in &pid_keys {
-                self.coalesce_cache.invalidate(key).await;
-            }
-            deleted = deleted.saturating_add(
-                self.redis
-                    .delete_by_pattern(&format!("faceit:*{pid_lower}*"))
-                    .await,
-            );
-        }
-
-        deleted
-    }
-
     async fn get_cached_raw_profile_id(
         &self,
         identifier: &str,
