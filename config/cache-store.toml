@@ -27,6 +27,6 @@ profile_ttl_secs = 300
 basic_ttl_secs = 300
 
 [cs2]
-item_ttl_secs = 86400
-meta_ttl_secs = 86400
+item_ttl_secs = 604800
+meta_ttl_secs = 604800
 sync_state_ttl_secs = 3600
