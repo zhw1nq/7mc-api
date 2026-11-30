@@ -16,6 +16,11 @@ TABLE OF CONTENTS
    3.1. Basic (Internal Portal - CORS Allowlist)
    3.2. Authenticated & Admin (Internal - JWT)
    3.3. External API (Public v2 - API Key)
+4. FACEIT SERVICE
+   4.1. Basic (Internal Portal - CORS Allowlist)
+   4.2. Authenticated & Admin (Internal - JWT)
+   4.3. External API (Public v2 - API Key)
+   4.4. Game Server API (Server - Server Key)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -188,3 +193,146 @@ TABLE OF CONTENTS
                 Accepts ?type=avatar|banner to choose the asset.
                 When query parameter format=json, json=true, or .json suffix is provided,
                 returns structured JSON metadata.
+
+================================================================================
+4. FACEIT SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1. FACEIT Basic (Low-overhead Portal)
+--------------------------------------------------------------------------------
+
+[GET /internal/basic/faceit/{identifier}]
+  API Mode    : internal
+  Auth Guard  : None (CORS protected for allowed portal origins)
+  Permission  : None
+  Rate Limit  : [internal.basic_faceit] (50 req/s, burst 200)
+  Cache       : L1 Moka + L2 Redis (`faceit:basic:{identifier}` or `faceit:lookup:{identifier}`)
+  Description : Lightweight FACEIT summary (name, level, avatar, link).
+
+--------------------------------------------------------------------------------
+4.2. FACEIT Internal Authenticated & Admin (JWT)
+--------------------------------------------------------------------------------
+
+[GET /internal/faceit/{identifier}]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
+  Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
+  Description : Complete FACEIT lookup + raw upstream profile metadata.
+
+[GET /internal/faceit/{identifier}/stats]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
+  Cache       : L1 Moka + L2 Redis (`faceit:stats:{playerId}`)
+  Description : Standalone CS2 lifetime statistics.
+
+[GET /internal/faceit/{identifier}/bans]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
+  Cache       : L1 Moka + L2 Redis (`faceit:bans:{playerId}`)
+  Description : Standalone player FACEIT ban summary.
+
+[GET /internal/faceit/{identifier}/history]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
+  Description : Recent CS2 match history (`?limit=1..50`, default 20).
+
+[GET /internal/faceit/avatar/{identifier}]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user)
+  Rate Limit  : [internal.faceit_avatar] (50 req/s, burst 200)
+  Cache       : Shared with `faceit:lookup:{identifier}`
+  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
+                Accepts ?type=avatar|cover to choose the asset.
+                When query parameter format=json, json=true, or .json suffix is provided,
+                returns structured JSON metadata.
+
+[POST /internal/faceit/purge-cache/{identifier}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : faceit.cache.purge
+  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
+  Description : Invalidates L1 Moka and deletes L2 Redis entries matching player identifier/ID.
+
+--------------------------------------------------------------------------------
+4.3. FACEIT External API (Public v2 - API Key)
+--------------------------------------------------------------------------------
+
+[GET /v2/faceit/{identifier}]
+  API Mode    : public
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : faceit:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
+  Description : Full FACEIT profile, CS2 rank/ELO, stats, recent matches, and bans.
+
+[GET /v2/faceit/{identifier}/stats]
+  API Mode    : public
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : faceit:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : L1 Moka + L2 Redis (`faceit:stats:{playerId}`)
+  Description : Standalone CS2 lifetime statistics.
+
+[GET /v2/faceit/{identifier}/bans]
+  API Mode    : public
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : faceit:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : L1 Moka + L2 Redis (`faceit:bans:{playerId}`)
+  Description : Standalone player FACEIT ban summary.
+
+[GET /v2/faceit/{identifier}/history]
+  API Mode    : public
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : faceit:profile:read (or `*`)
+  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Description : Recent CS2 match history (`?limit=1..50`, default 20).
+
+[GET /v2/faceit/avatar/{identifier}]
+  API Mode    : public
+  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Scope       : faceit:avatar:read (or `*`)
+  Rate Limit  : IP Throttle via [public.faceit_avatar] (30 req/s, burst 100)
+                + Per-Key Redis 60s window (quota configured in `api_keys`)
+  Cache       : Shared with `faceit:lookup:{identifier}`
+  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
+                Accepts ?type=avatar|cover to choose the asset.
+                When query parameter format=json, json=true, or .json suffix is provided,
+                returns structured JSON metadata.
+
+--------------------------------------------------------------------------------
+4.4. FACEIT Game Server API (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/faceit/player/{identifier}]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `X-API-SERVERKEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Cache       : L1 Moka + L2 Redis (`faceit:server:{steamId}`)
+  Description : Compact FACEIT summary for CS2 server plugins (returns graceful empty fields
+                when player has no linked FACEIT account).
+
+[POST /server/faceit/batch-lookup]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `X-API-SERVERKEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Cache       : L1 Moka + L2 Redis (`faceit:server:{steamId}`)
+  Description : Batch compact FACEIT lookup for up to 32 SteamID64s in one request.
