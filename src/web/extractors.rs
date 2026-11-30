@@ -4,8 +4,8 @@ use axum::http::request::Parts;
 use garde::Validate;
 use serde::de::DeserializeOwned;
 
-use crate::core::error::AppError;
-use crate::core::response::ApiFieldError;
+use crate::web::error::AppError;
+use crate::web::response::ApiFieldError;
 
 #[allow(dead_code)]
 pub struct AppJson<T>(pub T);

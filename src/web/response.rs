@@ -3,19 +3,16 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::core::middleware::current_response_info;
+use crate::web::middleware::current_response_info;
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponseInfo {
-    pub api_version: String,
-    pub service: String,
-    pub environment: String,
-    pub route: String,
     pub request_id: String,
+    pub route: String,
     pub timestamp: String,
     pub response_time: String,
-    pub powered_by: String,
+    pub powered_by: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -39,15 +36,23 @@ pub struct ApiFieldError {
 }
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct EmptyData;
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiResponse<T> {
     pub success: bool,
     pub status_code: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub errors: Option<Vec<ApiFieldError>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<PaginationMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub info: Option<ResponseInfo>,
 }
 
@@ -56,6 +61,17 @@ pub struct ApiJson<T> {
     pub message: String,
     pub data: Option<T>,
     pub meta: Option<PaginationMeta>,
+}
+
+impl ApiJson<EmptyData> {
+    pub fn message(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::OK,
+            message: message.into(),
+            data: None,
+            meta: None,
+        }
+    }
 }
 
 impl<T> ApiJson<T> {
@@ -86,6 +102,7 @@ where
         let envelope = ApiResponse {
             success: self.status.is_success(),
             status_code: self.status.as_u16(),
+            error_code: None,
             message: self.message,
             data: self.data,
             errors: None,
