@@ -1,6 +1,6 @@
 [package]
 name = "_7mc-api"
-version = "0.1.16"
+version = "0.1.17"
 edition = "2024"
 description = "7-Màu Community Backend API"
 authors = ["7-Màu Community"]
@@ -48,6 +48,14 @@ retry_base_delay_ms = "300"
 circuit_breaker_threshold = "10"
 circuit_breaker_cooldown_ms = "15000"
 recent_matches_limit = "10"
+
+[package.metadata.cs2]
+local_concurrency = "8"
+request_timeout_ms = "15000"
+max_retries = "2"
+retry_base_delay_ms = "500"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
 
 [[bin]]
 name = "7mc-api"
