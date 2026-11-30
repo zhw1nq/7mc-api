@@ -1,6 +1,6 @@
 [package]
 name = "_7mc-api"
-version = "0.1.13"
+version = "0.1.14"
 edition = "2024"
 description = "7-Màu Community Backend API"
 authors = ["7-Màu Community"]
