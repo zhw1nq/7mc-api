@@ -348,6 +348,9 @@ impl AppConfig {
         if app_env == prod_env && cors_origins.iter().any(|origin| origin.contains('*')) {
             bail!("CORS_ORIGINS must not contain wildcard '*' in production");
         }
+        if app_env == prod_env && !cs2_api_base_url.starts_with("https://") {
+            bail!("CS2_API_BASE_URL must use https:// in production");
+        }
 
         let steam = SteamSettings::from_build_env(steam_api_key)?;
         let discord = DiscordSettings::from_build_env(
