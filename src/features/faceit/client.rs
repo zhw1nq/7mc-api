@@ -412,39 +412,54 @@ impl FaceitApiClient {
             .map_err(|_| FaceitUpstreamError::Transport)
     }
 
-    pub async fn get_player_cs2_stats(&self, player_id: &str) -> Option<RawFaceitCs2StatsResponse> {
+    pub async fn get_player_cs2_stats(
+        &self,
+        player_id: &str,
+    ) -> Result<Option<RawFaceitCs2StatsResponse>, FaceitUpstreamError> {
         let encoded = percent_encode_segment(player_id);
         let path = format!("/players/{encoded}/stats/cs2");
-        let Ok(Some(res)) = self.fetch_faceit_api(&path, &[]).await else {
-            return None;
+        let Some(res) = self.fetch_faceit_api(&path, &[]).await? else {
+            return Ok(None);
         };
-        res.json::<RawFaceitCs2StatsResponse>().await.ok()
+        res.json::<RawFaceitCs2StatsResponse>()
+            .await
+            .map(Some)
+            .map_err(|_| FaceitUpstreamError::Transport)
     }
 
-    pub async fn get_player_bans(&self, player_id: &str) -> Option<RawFaceitBansResponse> {
+    pub async fn get_player_bans(
+        &self,
+        player_id: &str,
+    ) -> Result<Option<RawFaceitBansResponse>, FaceitUpstreamError> {
         let encoded = percent_encode_segment(player_id);
         let path = format!("/players/{encoded}/bans");
-        let Ok(Some(res)) = self.fetch_faceit_api(&path, &[]).await else {
-            return None;
+        let Some(res) = self.fetch_faceit_api(&path, &[]).await? else {
+            return Ok(None);
         };
-        res.json::<RawFaceitBansResponse>().await.ok()
+        res.json::<RawFaceitBansResponse>()
+            .await
+            .map(Some)
+            .map_err(|_| FaceitUpstreamError::Transport)
     }
 
     pub async fn get_player_match_history(
         &self,
         player_id: &str,
         limit: usize,
-    ) -> Option<RawFaceitMatchHistoryResponse> {
+    ) -> Result<Option<RawFaceitMatchHistoryResponse>, FaceitUpstreamError> {
         let encoded = percent_encode_segment(player_id);
         let path = format!("/players/{encoded}/history");
         let limit_str = limit.to_string();
-        let Ok(Some(res)) = self
+        let Some(res) = self
             .fetch_faceit_api(&path, &[("game", "cs2"), ("limit", &limit_str)])
-            .await
+            .await?
         else {
-            return None;
+            return Ok(None);
         };
-        res.json::<RawFaceitMatchHistoryResponse>().await.ok()
+        res.json::<RawFaceitMatchHistoryResponse>()
+            .await
+            .map(Some)
+            .map_err(|_| FaceitUpstreamError::Transport)
     }
 
     pub async fn get_player_ranking(

@@ -79,8 +79,8 @@ impl FaceitService {
         &self,
         identifier: &str,
     ) -> Result<BasicFaceitData, FaceitServiceError> {
-        let lower = identifier.trim().to_ascii_lowercase();
-        let lookup_key = format!("faceit:lookup:{lower}");
+        let canonical = canonical_identifier_key(identifier);
+        let lookup_key = format!("faceit:lookup:{canonical}");
 
         if let Some(lookup) = self
             .read_cached_only::<FaceitLookupResult>(&lookup_key)
@@ -94,8 +94,8 @@ impl FaceitService {
             });
         }
 
-        let basic_key = format!("faceit:basic:{lower}");
-        let ttl = i64::try_from(self.client.settings().basic_cache_ttl_secs).unwrap_or(300);
+        let basic_key = format!("faceit:basic:{canonical}");
+        let ttl = saturating_ttl_i64(self.client.settings().basic_cache_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
@@ -122,9 +122,9 @@ impl FaceitService {
         identifier: &str,
         proxy_prefix: &str,
     ) -> Result<FaceitLookupResult, FaceitServiceError> {
-        let lower = identifier.trim().to_ascii_lowercase();
-        let cache_key = format!("faceit:lookup:{lower}");
-        let ttl = i64::try_from(self.client.settings().lookup_cache_ttl_secs).unwrap_or(7200);
+        let canonical = canonical_identifier_key(identifier);
+        let cache_key = format!("faceit:lookup:{canonical}");
+        let ttl = saturating_ttl_i64(self.client.settings().lookup_cache_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
@@ -177,13 +177,14 @@ impl FaceitService {
     ) -> Result<FaceitCs2Stats, FaceitServiceError> {
         let player = self.get_cached_raw_profile_id(identifier).await?;
         let cache_key = format!("faceit:stats:{player}");
-        let ttl = i64::try_from(self.client.settings().stats_cache_ttl_secs).unwrap_or(600);
+        let ttl = saturating_ttl_i64(self.client.settings().stats_cache_ttl_secs);
         let client = self.client.clone();
 
         self.cache_wrap(&cache_key, ttl, || async move {
             let raw = client
                 .get_player_cs2_stats(&player)
                 .await
+                .map_err(FaceitServiceError::from)?
                 .ok_or(FaceitServiceError::NotFound)?;
             Ok(transform_standalone_stats(&raw))
         })
@@ -196,13 +197,14 @@ impl FaceitService {
     ) -> Result<FaceitBansSummary, FaceitServiceError> {
         let player = self.get_cached_raw_profile_id(identifier).await?;
         let cache_key = format!("faceit:bans:{player}");
-        let ttl = i64::try_from(self.client.settings().profile_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
         let client = self.client.clone();
 
         self.cache_wrap(&cache_key, ttl, || async move {
             let raw = client
                 .get_player_bans(&player)
                 .await
+                .map_err(FaceitServiceError::from)?
                 .ok_or(FaceitServiceError::NotFound)?;
             Ok(transform_bans_summary(&raw))
         })
@@ -219,6 +221,7 @@ impl FaceitService {
             .client
             .get_player_match_history(&player, limit)
             .await
+            .map_err(FaceitServiceError::from)?
             .ok_or(FaceitServiceError::NotFound)?;
         Ok(history.items.unwrap_or_default())
     }
@@ -229,7 +232,7 @@ impl FaceitService {
     ) -> Result<FaceitGameServerPlayerSummary, FaceitServiceError> {
         let trimmed = steam_id.trim();
         let cache_key = format!("faceit:server:{trimmed}");
-        let ttl = i64::try_from(self.client.settings().profile_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
         let client = self.client.clone();
         let steam_owned = trimmed.to_owned();
 
@@ -257,6 +260,7 @@ impl FaceitService {
             }
         }
 
+        let target_count = targets.len();
         let mut results = BTreeMap::new();
         let mut set = JoinSet::new();
 
@@ -268,10 +272,30 @@ impl FaceitService {
             });
         }
 
+        let mut first_error: Option<FaceitServiceError> = None;
         while let Some(joined) = set.join_next().await {
-            if let Ok((steam_id, Ok(summary))) = joined {
-                results.insert(steam_id, summary);
+            if let Ok((steam_id, res)) = joined {
+                match res {
+                    Ok(summary) => {
+                        results.insert(steam_id, summary);
+                    }
+                    Err(FaceitServiceError::NotConfigured) => {
+                        return Err(FaceitServiceError::NotConfigured);
+                    }
+                    Err(err) => {
+                        if first_error.is_none() {
+                            first_error = Some(err);
+                        }
+                    }
+                }
             }
+        }
+
+        if results.is_empty()
+            && target_count > 0
+            && let Some(err) = first_error
+        {
+            return Err(err);
         }
 
         Ok(results)
@@ -281,8 +305,8 @@ impl FaceitService {
         &self,
         identifier: &str,
     ) -> Result<String, FaceitServiceError> {
-        let lower = identifier.trim().to_ascii_lowercase();
-        let lookup_key = format!("faceit:lookup:{lower}");
+        let canonical = canonical_identifier_key(identifier);
+        let lookup_key = format!("faceit:lookup:{canonical}");
         if let Some(lookup) = self
             .read_cached_only::<FaceitLookupResult>(&lookup_key)
             .await
@@ -290,8 +314,8 @@ impl FaceitService {
             return Ok(lookup.profile.player_id);
         }
 
-        let key = format!("faceit:playerid:{lower}");
-        let ttl = i64::try_from(self.client.settings().profile_cache_ttl_secs).unwrap_or(300);
+        let key = format!("faceit:playerid:{canonical}");
+        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
@@ -402,13 +426,17 @@ async fn fetch_and_build_lookup(
         }
     };
 
-    let (raw_stats, raw_bans, raw_history, raw_ranking, raw_country_ranking) = tokio::join!(
+    let (raw_stats_res, raw_bans_res, raw_history_res, raw_ranking, raw_country_ranking) = tokio::join!(
         client.get_player_cs2_stats(&player_id),
         client.get_player_bans(&player_id),
         client.get_player_match_history(&player_id, recent_limit),
         region_fut,
         country_fut,
     );
+
+    let raw_stats = raw_stats_res.ok().flatten();
+    let raw_bans = raw_bans_res.ok().flatten();
+    let raw_history = raw_history_res.ok().flatten();
 
     let match_stats_map =
         fetch_recent_match_stats(client, raw_history.as_ref(), recent_limit).await;
@@ -628,7 +656,13 @@ fn build_stats_data(
     );
 
     if !recent_matches.is_empty() {
-        recent_results = recent_matches.iter().map(|m| m.result.clone()).collect();
+        let derived_results: Vec<String> = recent_matches
+            .iter()
+            .filter_map(|m| m.result.clone())
+            .collect();
+        if !derived_results.is_empty() {
+            recent_results = derived_results;
+        }
     }
 
     Some(FaceitStatsData {
@@ -708,12 +742,9 @@ fn build_recent_matches(
         }
 
         let result = match team_win.as_deref() {
-            Some("1") => String::from("W"),
-            Some("0") => String::from("L"),
-            _ => fallback_results
-                .get(idx)
-                .cloned()
-                .unwrap_or_else(|| String::from("L")),
+            Some("1") => Some(String::from("W")),
+            Some("0") => Some(String::from("L")),
+            _ => fallback_results.get(idx).cloned(),
         };
 
         let raw_map = round.and_then(|r| {
@@ -1019,4 +1050,18 @@ fn unix_to_iso(ts: i64) -> Option<String> {
         return None;
     }
     DateTime::from_timestamp(ts, 0).map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true))
+}
+
+fn canonical_identifier_key(identifier: &str) -> String {
+    let resolved = classify_faceit_identifier(identifier);
+    let prefix = match resolved.kind {
+        FaceitIdentifierKind::Guid => "guid",
+        FaceitIdentifierKind::SteamId64 => "steam",
+        FaceitIdentifierKind::Nickname => "nick",
+    };
+    format!("{prefix}:{}", resolved.value.to_ascii_lowercase())
+}
+
+fn saturating_ttl_i64(secs: u64) -> i64 {
+    i64::try_from(secs).unwrap_or(i64::MAX)
 }

@@ -125,7 +125,7 @@ pub struct FaceitGameData {
 #[serde(rename_all = "camelCase")]
 pub struct FaceitRecentMatch {
     pub match_id: String,
-    pub result: String,
+    pub result: Option<String>,
     pub map: Option<String>,
     pub score: Option<String>,
     pub kills: Option<String>,

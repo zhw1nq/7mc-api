@@ -165,7 +165,7 @@ pub async fn get_internal_faceit_history(
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
     let identifier = validate_identifier(&param)?;
-    let limit = usize::try_from(query.limit.unwrap_or(20)).unwrap_or(20);
+    let limit = resolve_history_limit(&state, &query)?;
     let data = state
         .faceit
         .get_player_history(&identifier, limit)
@@ -325,7 +325,7 @@ pub async fn get_public_faceit_history(
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
     let identifier = validate_identifier(&param)?;
-    let limit = usize::try_from(query.limit.unwrap_or(20)).unwrap_or(20);
+    let limit = resolve_history_limit(&state, &query)?;
     let data = state
         .faceit
         .get_player_history(&identifier, limit)
@@ -455,10 +455,18 @@ async fn serve_avatar(
 
     let clean_identifier = if raw_identifier.to_ascii_lowercase().ends_with(".json") {
         is_json = true;
-        raw_identifier[..raw_identifier.len() - 5].to_owned()
+        raw_identifier[..raw_identifier.len() - 5].trim().to_owned()
     } else {
         raw_identifier.clone()
     };
+
+    if clean_identifier.is_empty() {
+        return Err(AppError::Validation(vec![ApiFieldError {
+            field: String::from("identifier"),
+            message: String::from("Identifier must not be empty"),
+            code: None,
+        }]));
+    }
 
     let avatar = Box::pin(
         state
@@ -521,6 +529,19 @@ fn validate_identifier(param: &FaceitLookupParam) -> Result<String, AppError> {
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
     Ok(trimmed)
+}
+
+fn resolve_history_limit(state: &AppState, query: &FaceitHistoryQuery) -> Result<usize, AppError> {
+    match query.limit {
+        Some(val) => usize::try_from(val).map_err(|_| {
+            AppError::Validation(vec![ApiFieldError {
+                field: String::from("limit"),
+                message: String::from("Invalid history limit"),
+                code: None,
+            }])
+        }),
+        None => Ok(state.config.faceit.history_default_limit),
+    }
 }
 
 fn map_validation_errors(report: &garde::Report) -> AppError {
