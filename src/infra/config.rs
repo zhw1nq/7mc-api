@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail};
 
+use crate::infra::cache_config::CacheSettings;
 use crate::infra::cache_control_config::CacheControlSettings;
 use crate::infra::rate_limit_config::RateLimitSettings;
 
@@ -26,9 +27,6 @@ pub struct SteamSettings {
     pub api_base_url: &'static str,
     pub community_base_url: &'static str,
     pub default_avatar_hash: &'static str,
-    pub lookup_cache_ttl_secs: u64,
-    pub vanity_cache_ttl_secs: u64,
-    pub basic_cache_ttl_secs: u64,
     pub local_concurrency: usize,
     pub global_concurrency: u64,
     pub semaphore_ttl_secs: i64,
@@ -46,18 +44,6 @@ impl SteamSettings {
             api_base_url: env!("STEAM_API_BASE_URL"),
             community_base_url: env!("STEAM_COMMUNITY_BASE_URL"),
             default_avatar_hash: env!("STEAM_DEFAULT_AVATAR_HASH"),
-            lookup_cache_ttl_secs: parse_compile_u64(
-                "STEAM_LOOKUP_CACHE_TTL_SECS",
-                env!("STEAM_LOOKUP_CACHE_TTL_SECS"),
-            )?,
-            vanity_cache_ttl_secs: parse_compile_u64(
-                "STEAM_VANITY_CACHE_TTL_SECS",
-                env!("STEAM_VANITY_CACHE_TTL_SECS"),
-            )?,
-            basic_cache_ttl_secs: parse_compile_u64(
-                "STEAM_BASIC_CACHE_TTL_SECS",
-                env!("STEAM_BASIC_CACHE_TTL_SECS"),
-            )?,
             local_concurrency: usize::try_from(parse_compile_u64(
                 "STEAM_LOCAL_CONCURRENCY",
                 env!("STEAM_LOCAL_CONCURRENCY"),
@@ -102,9 +88,6 @@ pub struct DiscordSettings {
     pub gateway_enabled: bool,
     pub api_base_url: &'static str,
     pub cdn_base_url: &'static str,
-    pub lookup_cache_ttl_secs: u64,
-    pub collectible_cache_ttl_secs: u64,
-    pub basic_cache_ttl_secs: u64,
     pub local_concurrency: usize,
     pub global_concurrency: u64,
     pub semaphore_ttl_secs: i64,
@@ -113,7 +96,6 @@ pub struct DiscordSettings {
     pub retry_base_delay_ms: u64,
     pub circuit_breaker_threshold: u32,
     pub circuit_breaker_cooldown_ms: u64,
-    pub presence_cache_capacity: u64,
 }
 
 impl DiscordSettings {
@@ -130,18 +112,6 @@ impl DiscordSettings {
             gateway_enabled,
             api_base_url: env!("DISCORD_API_BASE_URL"),
             cdn_base_url: env!("DISCORD_CDN_BASE_URL"),
-            lookup_cache_ttl_secs: parse_compile_u64(
-                "DISCORD_LOOKUP_CACHE_TTL_SECS",
-                env!("DISCORD_LOOKUP_CACHE_TTL_SECS"),
-            )?,
-            collectible_cache_ttl_secs: parse_compile_u64(
-                "DISCORD_COLLECTIBLE_CACHE_TTL_SECS",
-                env!("DISCORD_COLLECTIBLE_CACHE_TTL_SECS"),
-            )?,
-            basic_cache_ttl_secs: parse_compile_u64(
-                "DISCORD_BASIC_CACHE_TTL_SECS",
-                env!("DISCORD_BASIC_CACHE_TTL_SECS"),
-            )?,
             local_concurrency: usize::try_from(parse_compile_u64(
                 "DISCORD_LOCAL_CONCURRENCY",
                 env!("DISCORD_LOCAL_CONCURRENCY"),
@@ -174,10 +144,6 @@ impl DiscordSettings {
                 "DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS",
                 env!("DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS"),
             )?,
-            presence_cache_capacity: parse_compile_u64(
-                "DISCORD_PRESENCE_CACHE_CAPACITY",
-                env!("DISCORD_PRESENCE_CACHE_CAPACITY"),
-            )?,
         })
     }
 }
@@ -186,10 +152,6 @@ impl DiscordSettings {
 pub struct FaceitSettings {
     pub api_key: Option<String>,
     pub api_base_url: &'static str,
-    pub lookup_cache_ttl_secs: u64,
-    pub profile_cache_ttl_secs: u64,
-    pub stats_cache_ttl_secs: u64,
-    pub basic_cache_ttl_secs: u64,
     pub local_concurrency: usize,
     pub global_concurrency: u64,
     pub semaphore_ttl_secs: i64,
@@ -207,22 +169,6 @@ impl FaceitSettings {
         Ok(Self {
             api_key,
             api_base_url: env!("FACEIT_API_BASE_URL"),
-            lookup_cache_ttl_secs: parse_compile_u64(
-                "FACEIT_LOOKUP_CACHE_TTL_SECS",
-                env!("FACEIT_LOOKUP_CACHE_TTL_SECS"),
-            )?,
-            profile_cache_ttl_secs: parse_compile_u64(
-                "FACEIT_PROFILE_CACHE_TTL_SECS",
-                env!("FACEIT_PROFILE_CACHE_TTL_SECS"),
-            )?,
-            stats_cache_ttl_secs: parse_compile_u64(
-                "FACEIT_STATS_CACHE_TTL_SECS",
-                env!("FACEIT_STATS_CACHE_TTL_SECS"),
-            )?,
-            basic_cache_ttl_secs: parse_compile_u64(
-                "FACEIT_BASIC_CACHE_TTL_SECS",
-                env!("FACEIT_BASIC_CACHE_TTL_SECS"),
-            )?,
             local_concurrency: usize::try_from(parse_compile_u64(
                 "FACEIT_LOCAL_CONCURRENCY",
                 env!("FACEIT_LOCAL_CONCURRENCY"),
@@ -292,6 +238,7 @@ pub struct AppConfig {
     pub auth_dev_skip: bool,
     pub api_server_key: String,
     pub rate_limits: RateLimitSettings,
+    pub cache: CacheSettings,
     pub cache_control: CacheControlSettings,
     pub swagger_enabled: bool,
     pub steam: SteamSettings,
@@ -322,6 +269,8 @@ impl AppConfig {
         let api_server_key = require_env("API_SERVER_KEY")?;
         let rate_limit_config_path = require_env("RATE_LIMIT_CONFIG_PATH")?;
         let rate_limits = RateLimitSettings::from_file(&rate_limit_config_path)?;
+        let cache_config_path = require_env("CACHE_CONFIG_PATH")?;
+        let cache = CacheSettings::from_file(&cache_config_path)?;
         let cache_control_config_path = require_env("CACHE_CONTROL_CONFIG_PATH")?;
         let cache_control = CacheControlSettings::from_file(&cache_control_config_path)?;
         let swagger_enabled = parse_required::<bool>("SWAGGER_ENABLED")?;
@@ -386,6 +335,7 @@ impl AppConfig {
             auth_dev_skip,
             api_server_key,
             rate_limits,
+            cache,
             cache_control,
             swagger_enabled,
             steam,

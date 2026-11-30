@@ -1,3 +1,4 @@
+pub mod cache_config;
 pub mod cache_control_config;
 pub mod config;
 pub mod db;

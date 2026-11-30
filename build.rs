@@ -32,9 +32,6 @@ fn main() {
             ("api_base_url", "STEAM_API_BASE_URL"),
             ("community_base_url", "STEAM_COMMUNITY_BASE_URL"),
             ("default_avatar_hash", "STEAM_DEFAULT_AVATAR_HASH"),
-            ("lookup_cache_ttl_secs", "STEAM_LOOKUP_CACHE_TTL_SECS"),
-            ("vanity_cache_ttl_secs", "STEAM_VANITY_CACHE_TTL_SECS"),
-            ("basic_cache_ttl_secs", "STEAM_BASIC_CACHE_TTL_SECS"),
             ("local_concurrency", "STEAM_LOCAL_CONCURRENCY"),
             ("global_concurrency", "STEAM_GLOBAL_CONCURRENCY"),
             ("semaphore_ttl_secs", "STEAM_SEMAPHORE_TTL_SECS"),
@@ -58,12 +55,6 @@ fn main() {
         &[
             ("api_base_url", "DISCORD_API_BASE_URL"),
             ("cdn_base_url", "DISCORD_CDN_BASE_URL"),
-            ("lookup_cache_ttl_secs", "DISCORD_LOOKUP_CACHE_TTL_SECS"),
-            (
-                "collectible_cache_ttl_secs",
-                "DISCORD_COLLECTIBLE_CACHE_TTL_SECS",
-            ),
-            ("basic_cache_ttl_secs", "DISCORD_BASIC_CACHE_TTL_SECS"),
             ("local_concurrency", "DISCORD_LOCAL_CONCURRENCY"),
             ("global_concurrency", "DISCORD_GLOBAL_CONCURRENCY"),
             ("semaphore_ttl_secs", "DISCORD_SEMAPHORE_TTL_SECS"),
@@ -78,7 +69,6 @@ fn main() {
                 "circuit_breaker_cooldown_ms",
                 "DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS",
             ),
-            ("presence_cache_capacity", "DISCORD_PRESENCE_CACHE_CAPACITY"),
         ],
     );
 
@@ -87,10 +77,6 @@ fn main() {
         "faceit",
         &[
             ("api_base_url", "FACEIT_API_BASE_URL"),
-            ("lookup_cache_ttl_secs", "FACEIT_LOOKUP_CACHE_TTL_SECS"),
-            ("profile_cache_ttl_secs", "FACEIT_PROFILE_CACHE_TTL_SECS"),
-            ("stats_cache_ttl_secs", "FACEIT_STATS_CACHE_TTL_SECS"),
-            ("basic_cache_ttl_secs", "FACEIT_BASIC_CACHE_TTL_SECS"),
             ("local_concurrency", "FACEIT_LOCAL_CONCURRENCY"),
             ("global_concurrency", "FACEIT_GLOBAL_CONCURRENCY"),
             ("semaphore_ttl_secs", "FACEIT_SEMAPHORE_TTL_SECS"),

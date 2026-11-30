@@ -25,12 +25,30 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: AppConfig, db: MySqlPool, redis: RedisStore, http: Client) -> Self {
-        let steam = SteamService::new(http.clone(), redis.clone(), config.steam.clone());
-        let discord = DiscordService::new(http.clone(), redis.clone(), config.discord.clone());
-        let faceit = FaceitService::new(http.clone(), redis.clone(), config.faceit.clone());
+        let steam = SteamService::new(
+            http.clone(),
+            redis.clone(),
+            config.steam.clone(),
+            config.cache.steam,
+            config.cache.l1.steam_max_capacity,
+        );
+        let discord = DiscordService::new(
+            http.clone(),
+            redis.clone(),
+            config.discord.clone(),
+            config.cache.discord,
+            config.cache.l1.discord_max_capacity,
+        );
+        let faceit = FaceitService::new(
+            http.clone(),
+            redis.clone(),
+            config.faceit.clone(),
+            config.cache.faceit,
+            config.cache.l1.faceit_max_capacity,
+        );
         let l1_cache = Cache::builder()
-            .max_capacity(10_000)
-            .time_to_live(Duration::from_secs(60))
+            .max_capacity(config.cache.l1.app_max_capacity.max(1))
+            .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
             .build();
 
         Self {

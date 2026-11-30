@@ -63,8 +63,22 @@ pub struct MediaCacheControl {
 }
 
 #[derive(Clone, Debug)]
+pub struct JsonCacheControl {
+    pub basic_steam: CacheControlPolicy,
+    pub steam: CacheControlPolicy,
+    pub steam_avatar: CacheControlPolicy,
+    pub basic_discord: CacheControlPolicy,
+    pub discord: CacheControlPolicy,
+    pub discord_avatar: CacheControlPolicy,
+    pub basic_faceit: CacheControlPolicy,
+    pub faceit: CacheControlPolicy,
+    pub faceit_avatar: CacheControlPolicy,
+}
+
+#[derive(Clone, Debug)]
 pub struct CacheControlSettings {
     pub media: MediaCacheControl,
+    pub json: JsonCacheControl,
 }
 
 impl CacheControlSettings {
@@ -82,12 +96,23 @@ impl CacheControlSettings {
             discord_avatar: take_policy(&mut sections, "media.discord_avatar")?,
             faceit_avatar: take_policy(&mut sections, "media.faceit_avatar")?,
         };
+        let json = JsonCacheControl {
+            basic_steam: take_policy(&mut sections, "json.basic_steam")?,
+            steam: take_policy(&mut sections, "json.steam")?,
+            steam_avatar: take_policy(&mut sections, "json.steam_avatar")?,
+            basic_discord: take_policy(&mut sections, "json.basic_discord")?,
+            discord: take_policy(&mut sections, "json.discord")?,
+            discord_avatar: take_policy(&mut sections, "json.discord_avatar")?,
+            basic_faceit: take_policy(&mut sections, "json.basic_faceit")?,
+            faceit: take_policy(&mut sections, "json.faceit")?,
+            faceit_avatar: take_policy(&mut sections, "json.faceit_avatar")?,
+        };
 
         if let Some(unknown) = sections.keys().next() {
             bail!("Unknown cache-control config section: [{unknown}]");
         }
 
-        Ok(Self { media })
+        Ok(Self { media, json })
     }
 }
 

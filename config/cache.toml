@@ -1,0 +1,27 @@
+[l1]
+app_max_capacity = 10000
+app_ttl_secs = 60
+steam_max_capacity = 5000
+discord_max_capacity = 5000
+faceit_max_capacity = 5000
+
+[auth]
+api_key_ttl_secs = 300
+admin_access_ttl_secs = 60
+
+[steam]
+lookup_ttl_secs = 300
+vanity_ttl_secs = 600
+basic_ttl_secs = 300
+
+[discord]
+lookup_ttl_secs = 300
+collectible_ttl_secs = 3600
+basic_ttl_secs = 300
+presence_cache_capacity = 50000
+
+[faceit]
+lookup_ttl_secs = 7200
+profile_ttl_secs = 300
+stats_ttl_secs = 600
+basic_ttl_secs = 300
