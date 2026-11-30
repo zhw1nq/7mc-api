@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware;
 use tower_http::compression::predicate::{DefaultPredicate, Predicate, SizeAbove};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
@@ -41,10 +41,10 @@ pub fn build_router(state: AppState) -> Router {
         OpenApiRouter::with_openapi(ApiDoc::openapi()).routes(routes!(handler::root));
 
     if state.config.is_public() {
-        api_builder = api_builder.merge(public::router());
+        api_builder = api_builder.merge(public::router(&state.config));
     }
     if state.config.is_internal() {
-        api_builder = api_builder.merge(internal::router());
+        api_builder = api_builder.merge(internal::router(&state.config));
     }
     if state.config.is_server() {
         api_builder = api_builder.merge(server::router());
@@ -102,7 +102,12 @@ pub fn build_router(state: AppState) -> Router {
                 Method::DELETE,
                 Method::OPTIONS,
             ])
-            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
+            .allow_headers([
+                header::AUTHORIZATION,
+                header::CONTENT_TYPE,
+                header::ACCEPT,
+                HeaderName::from_static("x-api-key"),
+            ])
             .allow_credentials(true);
         router.layer(cors)
     } else {

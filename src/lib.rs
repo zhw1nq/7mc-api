@@ -3,12 +3,15 @@ pub mod infra;
 pub mod routes;
 pub mod web;
 
+use std::net::SocketAddr;
+
 use anyhow::{Context, Result, bail};
 use tokio::net::{TcpListener, TcpSocket};
 
 use crate::infra::config::AppConfig;
+use crate::infra::redis::RedisStore;
 use crate::infra::state::AppState;
-use crate::infra::{db, logger};
+use crate::infra::{db, http, logger};
 
 enum CliAction {
     Serve,
@@ -18,6 +21,7 @@ enum CliAction {
 }
 
 pub async fn run() -> Result<()> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let action = parse_cli_action()?;
     let config = AppConfig::from_env()?;
     logger::init(config.is_production(), &config.app_name);
@@ -72,11 +76,21 @@ fn parse_cli_action() -> Result<CliAction> {
 }
 
 async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
+    let redis = RedisStore::build(&config)?;
+    let redis_latency_ms = redis.connect().await?;
+    tracing::info!(latency_ms = redis_latency_ms, "Connected to Redis");
+
+    let http_client = http::build_client(&config)?;
     let bind_addr = config.bind_addr();
     let app_name = config.app_name.clone();
     let app_env = config.app_env.clone();
     let app_modes = config.mode_labels().join(",");
-    let state = AppState::new(config, pool.clone());
+    let state = AppState::new(config, pool.clone(), redis.clone(), http_client);
+    crate::web::dev_skip::warn_if_enabled(&state.config);
+    let discord = state.discord.clone();
+    if state.config.is_public() || state.config.is_internal() {
+        discord.start_gateway().await;
+    }
     let app = routes::build_router(state);
 
     let listener = bind_listener(&bind_addr).await?;
@@ -88,10 +102,15 @@ async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
         "Server started"
     );
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
+    discord.stop_gateway().await;
+    redis.close().await;
     pool.close().await;
     Ok(())
 }

@@ -5,12 +5,14 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
 
     let manifest = fs::read_to_string("Cargo.toml").expect("failed to read Cargo.toml");
-    let meta = parse_metadata_section(&manifest, "[package.metadata.app]");
+    let app_meta = parse_metadata_section(&manifest, "[package.metadata.app]");
+    let steam_meta = parse_metadata_section(&manifest, "[package.metadata.steam]");
+    let discord_meta = parse_metadata_section(&manifest, "[package.metadata.discord]");
 
-    let community = require_key(&meta, "community");
-    let short_name = require_key(&meta, "short_name");
-    let dev_env = require_key(&meta, "dev_env");
-    let prod_env = require_key(&meta, "prod_env");
+    let community = require_key(&app_meta, "community", "app");
+    let short_name = require_key(&app_meta, "short_name", "app");
+    let dev_env = require_key(&app_meta, "dev_env", "app");
+    let prod_env = require_key(&app_meta, "prod_env", "app");
 
     let profile = std::env::var("PROFILE").expect("PROFILE env var missing");
     let default_env = if profile == "release" {
@@ -24,11 +26,70 @@ fn main() {
     println!("cargo:rustc-env=APP_DEV_ENV={dev_env}");
     println!("cargo:rustc-env=APP_PROD_ENV={prod_env}");
     println!("cargo:rustc-env=APP_DEFAULT_ENV={default_env}");
+
+    let steam_mappings = [
+        ("api_base_url", "STEAM_API_BASE_URL"),
+        ("community_base_url", "STEAM_COMMUNITY_BASE_URL"),
+        ("default_avatar_hash", "STEAM_DEFAULT_AVATAR_HASH"),
+        ("lookup_cache_ttl_secs", "STEAM_LOOKUP_CACHE_TTL_SECS"),
+        ("vanity_cache_ttl_secs", "STEAM_VANITY_CACHE_TTL_SECS"),
+        ("basic_cache_ttl_secs", "STEAM_BASIC_CACHE_TTL_SECS"),
+        ("local_concurrency", "STEAM_LOCAL_CONCURRENCY"),
+        ("global_concurrency", "STEAM_GLOBAL_CONCURRENCY"),
+        ("semaphore_ttl_secs", "STEAM_SEMAPHORE_TTL_SECS"),
+        ("request_timeout_ms", "STEAM_REQUEST_TIMEOUT_MS"),
+        ("max_retries", "STEAM_MAX_RETRIES"),
+        ("retry_base_delay_ms", "STEAM_RETRY_BASE_DELAY_MS"),
+        (
+            "circuit_breaker_threshold",
+            "STEAM_CIRCUIT_BREAKER_THRESHOLD",
+        ),
+        (
+            "circuit_breaker_cooldown_ms",
+            "STEAM_CIRCUIT_BREAKER_COOLDOWN_MS",
+        ),
+    ];
+
+    for (key, env_name) in steam_mappings {
+        let value = require_key(&steam_meta, key, "steam");
+        println!("cargo:rustc-env={env_name}={value}");
+    }
+
+    let discord_mappings = [
+        ("api_base_url", "DISCORD_API_BASE_URL"),
+        ("cdn_base_url", "DISCORD_CDN_BASE_URL"),
+        ("lookup_cache_ttl_secs", "DISCORD_LOOKUP_CACHE_TTL_SECS"),
+        (
+            "collectible_cache_ttl_secs",
+            "DISCORD_COLLECTIBLE_CACHE_TTL_SECS",
+        ),
+        ("basic_cache_ttl_secs", "DISCORD_BASIC_CACHE_TTL_SECS"),
+        ("local_concurrency", "DISCORD_LOCAL_CONCURRENCY"),
+        ("global_concurrency", "DISCORD_GLOBAL_CONCURRENCY"),
+        ("semaphore_ttl_secs", "DISCORD_SEMAPHORE_TTL_SECS"),
+        ("request_timeout_ms", "DISCORD_REQUEST_TIMEOUT_MS"),
+        ("max_retries", "DISCORD_MAX_RETRIES"),
+        ("retry_base_delay_ms", "DISCORD_RETRY_BASE_DELAY_MS"),
+        (
+            "circuit_breaker_threshold",
+            "DISCORD_CIRCUIT_BREAKER_THRESHOLD",
+        ),
+        (
+            "circuit_breaker_cooldown_ms",
+            "DISCORD_CIRCUIT_BREAKER_COOLDOWN_MS",
+        ),
+        ("presence_cache_capacity", "DISCORD_PRESENCE_CACHE_CAPACITY"),
+    ];
+
+    for (key, env_name) in discord_mappings {
+        let value = require_key(&discord_meta, key, "discord");
+        println!("cargo:rustc-env={env_name}={value}");
+    }
 }
 
-fn require_key<'a>(map: &'a HashMap<String, String>, key: &str) -> &'a str {
+fn require_key<'a>(map: &'a HashMap<String, String>, key: &str, section: &str) -> &'a str {
     let Some(value) = map.get(key) else {
-        panic!("missing [package.metadata.app].{key} in Cargo.toml");
+        panic!("missing [package.metadata.{section}].{key} in Cargo.toml");
     };
     value.as_str()
 }
