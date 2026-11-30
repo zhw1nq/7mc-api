@@ -16,12 +16,12 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
     );
 
     let steam_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(steam_handler::get_internal_profile)),
+        OpenApiRouter::new().routes(routes!(steam_handler::get_internal_steam_profile)),
         &config.rate_limits.internal.steam,
     );
 
     let steam_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(steam_handler::get_internal_avatar)),
+        OpenApiRouter::new().routes(routes!(steam_handler::get_internal_steam_avatar)),
         &config.rate_limits.internal.steam_avatar,
     );
 
@@ -32,13 +32,13 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
 
     let discord_routes = apply_ip_rate_limit(
         OpenApiRouter::new()
-            .routes(routes!(discord_handler::get_gateway_status))
-            .routes(routes!(discord_handler::get_internal_profile)),
+            .routes(routes!(discord_handler::get_discord_gateway_status))
+            .routes(routes!(discord_handler::get_internal_discord_profile)),
         &config.rate_limits.internal.discord,
     );
 
     let discord_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(discord_handler::get_internal_avatar)),
+        OpenApiRouter::new().routes(routes!(discord_handler::get_internal_discord_avatar)),
         &config.rate_limits.internal.discord_avatar,
     );
 
@@ -49,16 +49,16 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
 
     let faceit_routes = apply_ip_rate_limit(
         OpenApiRouter::new()
-            .routes(routes!(faceit_handler::get_internal_profile))
-            .routes(routes!(faceit_handler::get_internal_stats))
-            .routes(routes!(faceit_handler::get_internal_bans))
-            .routes(routes!(faceit_handler::get_internal_history))
-            .routes(routes!(faceit_handler::purge_internal_cache)),
+            .routes(routes!(faceit_handler::get_internal_faceit_profile))
+            .routes(routes!(faceit_handler::get_internal_faceit_stats))
+            .routes(routes!(faceit_handler::get_internal_faceit_bans))
+            .routes(routes!(faceit_handler::get_internal_faceit_history))
+            .routes(routes!(faceit_handler::purge_internal_faceit_cache)),
         &config.rate_limits.internal.faceit,
     );
 
     let faceit_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(faceit_handler::get_internal_avatar)),
+        OpenApiRouter::new().routes(routes!(faceit_handler::get_internal_faceit_avatar)),
         &config.rate_limits.internal.faceit_avatar,
     );
 

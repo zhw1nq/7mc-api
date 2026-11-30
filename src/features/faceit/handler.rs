@@ -61,7 +61,7 @@ pub async fn get_basic_faceit(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_internal_profile(
+pub async fn get_internal_faceit_profile(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -96,7 +96,7 @@ pub async fn get_internal_profile(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_internal_stats(
+pub async fn get_internal_faceit_stats(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -126,7 +126,7 @@ pub async fn get_internal_stats(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_internal_bans(
+pub async fn get_internal_faceit_bans(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -156,7 +156,7 @@ pub async fn get_internal_bans(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_internal_history(
+pub async fn get_internal_faceit_history(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -191,7 +191,7 @@ pub async fn get_internal_history(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_internal_avatar(
+pub async fn get_internal_faceit_avatar(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -214,7 +214,7 @@ pub async fn get_internal_avatar(
         (status = 422, description = "Invalid identifier")
     )
 )]
-pub async fn purge_internal_cache(
+pub async fn purge_internal_faceit_cache(
     admin: RequireAdmin,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -241,7 +241,7 @@ pub async fn purge_internal_cache(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_public_profile(
+pub async fn get_public_faceit_profile(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -274,7 +274,7 @@ pub async fn get_public_profile(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_public_stats(
+pub async fn get_public_faceit_stats(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -306,7 +306,7 @@ pub async fn get_public_stats(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_public_bans(
+pub async fn get_public_faceit_bans(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -338,7 +338,7 @@ pub async fn get_public_bans(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_public_history(
+pub async fn get_public_faceit_history(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -375,7 +375,7 @@ pub async fn get_public_history(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_public_avatar(
+pub async fn get_public_faceit_avatar(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -400,7 +400,7 @@ pub async fn get_public_avatar(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn get_server_player_summary(
+pub async fn get_server_faceit_player(
     _server: RequireServerKey,
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
@@ -426,7 +426,7 @@ pub async fn get_server_player_summary(
         (status = 503, description = "FACEIT service unavailable")
     )
 )]
-pub async fn post_server_batch_lookup(
+pub async fn post_server_faceit_batch_lookup(
     _server: RequireServerKey,
     State(state): State<AppState>,
     Json(payload): Json<FaceitBatchLookupRequest>,

@@ -8,6 +8,6 @@ use crate::infra::state::AppState;
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(handler::health_server))
-        .routes(routes!(faceit_handler::get_server_player_summary))
-        .routes(routes!(faceit_handler::post_server_batch_lookup))
+        .routes(routes!(faceit_handler::get_server_faceit_player))
+        .routes(routes!(faceit_handler::post_server_faceit_batch_lookup))
 }

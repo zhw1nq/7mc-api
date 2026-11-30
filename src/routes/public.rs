@@ -11,36 +11,36 @@ use crate::web::rate_limit::apply_ip_rate_limit;
 
 pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
     let steam_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(steam_handler::get_public_profile)),
+        OpenApiRouter::new().routes(routes!(steam_handler::get_public_steam_profile)),
         &config.rate_limits.public.steam,
     );
 
     let steam_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(steam_handler::get_public_avatar)),
+        OpenApiRouter::new().routes(routes!(steam_handler::get_public_steam_avatar)),
         &config.rate_limits.public.steam_avatar,
     );
 
     let discord_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(discord_handler::get_public_profile)),
+        OpenApiRouter::new().routes(routes!(discord_handler::get_public_discord_profile)),
         &config.rate_limits.public.discord,
     );
 
     let discord_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(discord_handler::get_public_avatar)),
+        OpenApiRouter::new().routes(routes!(discord_handler::get_public_discord_avatar)),
         &config.rate_limits.public.discord_avatar,
     );
 
     let faceit_routes = apply_ip_rate_limit(
         OpenApiRouter::new()
-            .routes(routes!(faceit_handler::get_public_profile))
-            .routes(routes!(faceit_handler::get_public_stats))
-            .routes(routes!(faceit_handler::get_public_bans))
-            .routes(routes!(faceit_handler::get_public_history)),
+            .routes(routes!(faceit_handler::get_public_faceit_profile))
+            .routes(routes!(faceit_handler::get_public_faceit_stats))
+            .routes(routes!(faceit_handler::get_public_faceit_bans))
+            .routes(routes!(faceit_handler::get_public_faceit_history)),
         &config.rate_limits.public.faceit,
     );
 
     let faceit_avatar_routes = apply_ip_rate_limit(
-        OpenApiRouter::new().routes(routes!(faceit_handler::get_public_avatar)),
+        OpenApiRouter::new().routes(routes!(faceit_handler::get_public_faceit_avatar)),
         &config.rate_limits.public.faceit_avatar,
     );
 

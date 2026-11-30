@@ -51,7 +51,7 @@ pub async fn get_basic_discord(
         (status = 403, description = "Forbidden")
     )
 )]
-pub async fn get_gateway_status(
+pub async fn get_discord_gateway_status(
     admin: RequireAdmin,
     State(state): State<AppState>,
 ) -> Result<ApiJson<DiscordGatewayStatus>, AppError> {
@@ -74,7 +74,7 @@ pub async fn get_gateway_status(
         (status = 503, description = "Discord service unavailable")
     )
 )]
-pub async fn get_internal_profile(
+pub async fn get_internal_discord_profile(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<DiscordLookupParam>,
@@ -105,7 +105,7 @@ pub async fn get_internal_profile(
         (status = 503, description = "Discord service unavailable")
     )
 )]
-pub async fn get_internal_avatar(
+pub async fn get_internal_discord_avatar(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<DiscordLookupParam>,
@@ -132,7 +132,7 @@ pub async fn get_internal_avatar(
         (status = 503, description = "Discord service unavailable")
     )
 )]
-pub async fn get_public_profile(
+pub async fn get_public_discord_profile(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<DiscordLookupParam>,
@@ -165,7 +165,7 @@ pub async fn get_public_profile(
         (status = 503, description = "Discord service unavailable")
     )
 )]
-pub async fn get_public_avatar(
+pub async fn get_public_discord_avatar(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<DiscordLookupParam>,

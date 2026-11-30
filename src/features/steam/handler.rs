@@ -55,7 +55,7 @@ pub async fn get_basic_steam(
         (status = 503, description = "Steam service unavailable")
     )
 )]
-pub async fn get_internal_profile(
+pub async fn get_internal_steam_profile(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<SteamLookupParam>,
@@ -84,7 +84,7 @@ pub async fn get_internal_profile(
         (status = 503, description = "Steam service unavailable")
     )
 )]
-pub async fn get_internal_avatar(
+pub async fn get_internal_steam_avatar(
     RequireJwt(_claims): RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<SteamLookupParam>,
@@ -110,7 +110,7 @@ pub async fn get_internal_avatar(
         (status = 503, description = "Steam service unavailable")
     )
 )]
-pub async fn get_public_profile(
+pub async fn get_public_steam_profile(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<SteamLookupParam>,
@@ -142,7 +142,7 @@ pub async fn get_public_profile(
         (status = 503, description = "Steam service unavailable")
     )
 )]
-pub async fn get_public_avatar(
+pub async fn get_public_steam_avatar(
     api_key: RequireApiKey,
     State(state): State<AppState>,
     Path(param): Path<SteamLookupParam>,
