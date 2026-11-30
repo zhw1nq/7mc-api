@@ -25,6 +25,7 @@ use crate::features::discord::snowflake::{
     format_discord_clan_badge_url, format_discord_decoration_asset_urls,
     format_discord_nameplate_asset_urls, resolve_discord_user_id,
 };
+use crate::infra::cache_config::DiscordCacheConfig;
 use crate::infra::config::DiscordSettings;
 use crate::infra::redis::RedisStore;
 
@@ -55,27 +56,32 @@ pub struct DiscordService {
     client: DiscordApiClient,
     gateway: DiscordGateway,
     redis: RedisStore,
+    cache: DiscordCacheConfig,
     coalesce_cache: Cache<String, Arc<String>>,
 }
 
 impl DiscordService {
-    pub fn new(http: Client, redis: RedisStore, settings: DiscordSettings) -> Self {
-        let ttl_secs = settings
-            .lookup_cache_ttl_secs
-            .min(settings.basic_cache_ttl_secs)
-            .max(1);
+    pub fn new(
+        http: Client,
+        redis: RedisStore,
+        settings: DiscordSettings,
+        cache: DiscordCacheConfig,
+        l1_max_capacity: u64,
+    ) -> Self {
+        let ttl_secs = cache.lookup_ttl_secs.min(cache.basic_ttl_secs).max(1);
         let coalesce_cache = Cache::builder()
-            .max_capacity(5_000)
+            .max_capacity(l1_max_capacity.max(1))
             .time_to_live(Duration::from_secs(ttl_secs))
             .build();
 
-        let gateway = DiscordGateway::new(settings.clone());
+        let gateway = DiscordGateway::new(settings.clone(), cache.presence_cache_capacity);
         let client = DiscordApiClient::new(http, redis.clone(), settings);
 
         Self {
             client,
             gateway,
             redis,
+            cache,
             coalesce_cache,
         }
     }
@@ -120,7 +126,7 @@ impl DiscordService {
         }
 
         let basic_key = format!("discord:basic:{user_id}");
-        let ttl = i64::try_from(self.client.settings().basic_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.cache.basic_ttl_secs);
         let client = self.client.clone();
         let gateway = self.gateway.clone();
         let user_id_owned = user_id.clone();
@@ -164,7 +170,7 @@ impl DiscordService {
     ) -> Result<DiscordLookupResult, DiscordServiceError> {
         let user_id = resolve_discord_user_id(input).ok_or(DiscordServiceError::NotFound)?;
         let cache_key = format!("discord:lookup:{user_id}");
-        let ttl = i64::try_from(self.client.settings().lookup_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.cache.lookup_ttl_secs);
         let service = self.clone();
         let user_id_owned = user_id.clone();
 
@@ -194,7 +200,7 @@ impl DiscordService {
             return None;
         }
         let cache_key = format!("discord:collectible:{sku_id}");
-        let ttl = i64::try_from(self.client.settings().collectible_cache_ttl_secs).unwrap_or(3600);
+        let ttl = saturating_ttl_i64(self.cache.collectible_ttl_secs);
         let client = self.client.clone();
         let sku_owned = sku_id.to_owned();
 
@@ -565,4 +571,8 @@ fn parse_presence(
         client_status,
         activities,
     }
+}
+
+fn saturating_ttl_i64(secs: u64) -> i64 {
+    i64::try_from(secs).unwrap_or(i64::MAX)
 }

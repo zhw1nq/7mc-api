@@ -38,7 +38,7 @@ pub async fn get_basic_discord(
         .await
         .map_err(|err| map_discord_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.basic_discord))
 }
 
 #[utoipa::path(
@@ -87,7 +87,7 @@ pub async fn get_internal_discord_profile(
         .await
         .map_err(|err| map_discord_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.discord))
 }
 
 #[utoipa::path(
@@ -146,7 +146,7 @@ pub async fn get_public_discord_profile(
         .await
         .map_err(|err| map_discord_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.discord))
 }
 
 #[utoipa::path(
@@ -203,10 +203,18 @@ async fn serve_avatar(
 
     let clean_identifier = if raw_identifier.to_ascii_lowercase().ends_with(".json") {
         is_json = true;
-        raw_identifier[..raw_identifier.len() - 5].to_owned()
+        raw_identifier[..raw_identifier.len() - 5].trim().to_owned()
     } else {
         raw_identifier.clone()
     };
+
+    if clean_identifier.is_empty() {
+        return Err(AppError::Validation(vec![ApiFieldError {
+            field: String::from("identifier"),
+            message: String::from("Identifier must not be empty"),
+            code: None,
+        }]));
+    }
 
     let avatar = Box::pin(
         state
@@ -217,7 +225,9 @@ async fn serve_avatar(
     .map_err(|err| map_discord_error(err, &raw_identifier))?;
 
     if is_json {
-        return Ok(ApiJson::ok(DiscordAvatarResponse { avatar }).into_response());
+        return Ok(ApiJson::ok(DiscordAvatarResponse { avatar })
+            .with_cache(&state.config.cache_control.json.discord_avatar)
+            .into_response());
     }
 
     let target_url = if type_norm.as_deref() == Some("banner") {

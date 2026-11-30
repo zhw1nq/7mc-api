@@ -34,8 +34,8 @@ pub struct DiscordGateway {
 }
 
 impl DiscordGateway {
-    pub fn new(settings: DiscordSettings) -> Self {
-        let capacity = settings.presence_cache_capacity.max(1);
+    pub fn new(settings: DiscordSettings, presence_cache_capacity: u64) -> Self {
+        let capacity = presence_cache_capacity.max(1);
         let presence_cache = Cache::builder().max_capacity(capacity).build();
         Self {
             settings,

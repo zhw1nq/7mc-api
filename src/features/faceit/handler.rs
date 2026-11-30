@@ -42,7 +42,7 @@ pub async fn get_basic_faceit(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.basic_faceit))
 }
 
 #[utoipa::path(
@@ -77,7 +77,7 @@ pub async fn get_internal_faceit_profile(
     .await
     .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -107,7 +107,7 @@ pub async fn get_internal_faceit_stats(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -137,7 +137,7 @@ pub async fn get_internal_faceit_bans(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -172,7 +172,7 @@ pub async fn get_internal_faceit_history(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -231,7 +231,7 @@ pub async fn get_public_faceit_profile(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -263,7 +263,7 @@ pub async fn get_public_faceit_stats(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -295,7 +295,7 @@ pub async fn get_public_faceit_bans(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -332,7 +332,7 @@ pub async fn get_public_faceit_history(
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
-    Ok(ApiJson::ok(data))
+    Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.faceit))
 }
 
 #[utoipa::path(
@@ -477,7 +477,9 @@ async fn serve_avatar(
     .map_err(|err| map_faceit_error(err, &raw_identifier))?;
 
     if is_json {
-        return Ok(ApiJson::ok(FaceitAvatarResponse { avatar }).into_response());
+        return Ok(ApiJson::ok(FaceitAvatarResponse { avatar })
+            .with_cache(&state.config.cache_control.json.faceit_avatar)
+            .into_response());
     }
 
     let target_url = if type_norm.as_deref() == Some("cover") {

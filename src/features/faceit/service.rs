@@ -24,6 +24,7 @@ use crate::features::faceit::identifier::{
     FaceitIdentifierKind, classify_faceit_identifier, format_map_name, normalize_faceit_region,
     percent_encode_segment,
 };
+use crate::infra::cache_config::FaceitCacheConfig;
 use crate::infra::config::FaceitSettings;
 use crate::infra::redis::RedisStore;
 
@@ -53,24 +54,32 @@ impl From<FaceitUpstreamError> for FaceitServiceError {
 pub struct FaceitService {
     client: FaceitApiClient,
     redis: RedisStore,
+    cache: FaceitCacheConfig,
     coalesce_cache: Cache<String, Arc<String>>,
 }
 
 impl FaceitService {
-    pub fn new(http: Client, redis: RedisStore, settings: FaceitSettings) -> Self {
-        let ttl_secs = settings
-            .lookup_cache_ttl_secs
-            .min(settings.profile_cache_ttl_secs)
-            .min(settings.basic_cache_ttl_secs)
+    pub fn new(
+        http: Client,
+        redis: RedisStore,
+        settings: FaceitSettings,
+        cache: FaceitCacheConfig,
+        l1_max_capacity: u64,
+    ) -> Self {
+        let ttl_secs = cache
+            .lookup_ttl_secs
+            .min(cache.profile_ttl_secs)
+            .min(cache.basic_ttl_secs)
             .max(1);
         let coalesce_cache = Cache::builder()
-            .max_capacity(5_000)
+            .max_capacity(l1_max_capacity.max(1))
             .time_to_live(Duration::from_secs(ttl_secs))
             .build();
 
         Self {
             client: FaceitApiClient::new(http, redis.clone(), settings),
             redis,
+            cache,
             coalesce_cache,
         }
     }
@@ -95,7 +104,7 @@ impl FaceitService {
         }
 
         let basic_key = format!("faceit:basic:{canonical}");
-        let ttl = saturating_ttl_i64(self.client.settings().basic_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.basic_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
@@ -124,7 +133,7 @@ impl FaceitService {
     ) -> Result<FaceitLookupResult, FaceitServiceError> {
         let canonical = canonical_identifier_key(identifier);
         let cache_key = format!("faceit:lookup:{canonical}");
-        let ttl = saturating_ttl_i64(self.client.settings().lookup_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.lookup_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
@@ -177,7 +186,7 @@ impl FaceitService {
     ) -> Result<FaceitCs2Stats, FaceitServiceError> {
         let player = self.get_cached_raw_profile_id(identifier).await?;
         let cache_key = format!("faceit:stats:{player}");
-        let ttl = saturating_ttl_i64(self.client.settings().stats_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.stats_ttl_secs);
         let client = self.client.clone();
 
         self.cache_wrap(&cache_key, ttl, || async move {
@@ -197,7 +206,7 @@ impl FaceitService {
     ) -> Result<FaceitBansSummary, FaceitServiceError> {
         let player = self.get_cached_raw_profile_id(identifier).await?;
         let cache_key = format!("faceit:bans:{player}");
-        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
         let client = self.client.clone();
 
         self.cache_wrap(&cache_key, ttl, || async move {
@@ -232,7 +241,7 @@ impl FaceitService {
     ) -> Result<FaceitGameServerPlayerSummary, FaceitServiceError> {
         let trimmed = steam_id.trim();
         let cache_key = format!("faceit:server:{trimmed}");
-        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
         let client = self.client.clone();
         let steam_owned = trimmed.to_owned();
 
@@ -315,7 +324,7 @@ impl FaceitService {
         }
 
         let key = format!("faceit:playerid:{canonical}");
-        let ttl = saturating_ttl_i64(self.client.settings().profile_cache_ttl_secs);
+        let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 

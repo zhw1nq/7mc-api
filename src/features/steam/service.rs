@@ -11,6 +11,7 @@ use crate::features::steam::dto::{
     BasicSteamData, SteamAvatarData, SteamLookupData, SteamProfileData,
 };
 use crate::features::steam::steam_id::{compute_steam_identities, resolve_steam_id64};
+use crate::infra::cache_config::SteamCacheConfig;
 use crate::infra::config::SteamSettings;
 use crate::infra::redis::RedisStore;
 
@@ -40,23 +41,28 @@ impl From<SteamUpstreamError> for SteamServiceError {
 pub struct SteamService {
     client: SteamApiClient,
     redis: RedisStore,
+    cache: SteamCacheConfig,
     coalesce_cache: Cache<String, Arc<String>>,
 }
 
 impl SteamService {
-    pub fn new(http: Client, redis: RedisStore, settings: SteamSettings) -> Self {
-        let ttl_secs = settings
-            .lookup_cache_ttl_secs
-            .min(settings.basic_cache_ttl_secs)
-            .max(1);
+    pub fn new(
+        http: Client,
+        redis: RedisStore,
+        settings: SteamSettings,
+        cache: SteamCacheConfig,
+        l1_max_capacity: u64,
+    ) -> Self {
+        let ttl_secs = cache.lookup_ttl_secs.min(cache.basic_ttl_secs).max(1);
         let coalesce_cache = Cache::builder()
-            .max_capacity(5_000)
+            .max_capacity(l1_max_capacity.max(1))
             .time_to_live(Duration::from_secs(ttl_secs))
             .build();
 
         Self {
             client: SteamApiClient::new(http, redis.clone(), settings),
             redis,
+            cache,
             coalesce_cache,
         }
     }
@@ -68,7 +74,7 @@ impl SteamService {
         }
 
         let key = format!("steam:vanity:{}", trimmed.to_ascii_lowercase());
-        let ttl = i64::try_from(self.client.settings().vanity_cache_ttl_secs).unwrap_or(600);
+        let ttl = saturating_ttl_i64(self.cache.vanity_ttl_secs);
         let client = self.client.clone();
         let slug_owned = trimmed.to_owned();
 
@@ -120,7 +126,7 @@ impl SteamService {
         }
 
         let basic_key = format!("steam:basic:{steam_id}");
-        let ttl = i64::try_from(self.client.settings().basic_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.cache.basic_ttl_secs);
         let client = self.client.clone();
         let community_url = self.client.settings().community_base_url;
         let steam_id_owned = steam_id.clone();
@@ -156,7 +162,7 @@ impl SteamService {
     ) -> Result<SteamLookupData, SteamServiceError> {
         let steam_id = self.resolve_to_steam_id64(input).await?;
         let cache_key = format!("steam:lookup:{steam_id}");
-        let ttl = i64::try_from(self.client.settings().lookup_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.cache.lookup_ttl_secs);
         let client = self.client.clone();
         let steam_id_owned = steam_id.clone();
 
@@ -176,7 +182,7 @@ impl SteamService {
     ) -> Result<SteamAvatarData, SteamServiceError> {
         let steam_id = self.resolve_to_steam_id64(input).await?;
         let cache_key = format!("steam:avatar:{steam_id}");
-        let ttl = i64::try_from(self.client.settings().lookup_cache_ttl_secs).unwrap_or(300);
+        let ttl = saturating_ttl_i64(self.cache.lookup_ttl_secs);
         let client = self.client.clone();
         let steam_id_owned = steam_id.clone();
 
@@ -340,4 +346,8 @@ const fn parse_visibility(state: u32) -> &'static str {
         3 => "public",
         _ => "unknown",
     }
+}
+
+fn saturating_ttl_i64(secs: u64) -> i64 {
+    i64::try_from(secs).unwrap_or(i64::MAX)
 }
