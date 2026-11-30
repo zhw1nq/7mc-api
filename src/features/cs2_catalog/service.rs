@@ -5,7 +5,6 @@ use std::time::Duration;
 use chrono::{SecondsFormat, Utc};
 use moka::future::Cache;
 use reqwest::Client;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{Mutex, RwLock, Semaphore};
 use tokio::task::JoinSet;
@@ -16,7 +15,7 @@ use crate::features::cs2_catalog::dto::{
     Cs2LanguageStatus, Cs2LanguagesResponse, Cs2PurgeResponse, Cs2StatusResponse, Cs2SyncFailure,
     Cs2SyncJobStatus,
 };
-use crate::features::cs2_catalog::storage::Cs2DiskStorage;
+use crate::features::cs2_catalog::storage::{Cs2DatasetMeta, Cs2DiskStorage};
 use crate::infra::cache_config::Cs2CacheConfig;
 use crate::infra::config::Cs2Settings;
 use crate::infra::redis::RedisStore;
@@ -24,6 +23,8 @@ use crate::infra::redis::RedisStore;
 const CS2_META_PREFIX: &str = "cs2:meta:";
 const CS2_ITEM_PREFIX: &str = "cs2:item:";
 const CS2_SYNC_STATE_KEY: &str = "cs2:sync:state";
+const MAX_TRACKED_SYNC_FAILURES: usize = 100;
+const SYNC_PROGRESS_FLUSH_INTERVAL: usize = 10;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Cs2ServiceError {
@@ -45,14 +46,6 @@ impl From<Cs2UpstreamError> for Cs2ServiceError {
             Cs2UpstreamError::InvalidPayload | Cs2UpstreamError::Transport => Self::Transport,
         }
     }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct Cs2DatasetMeta {
-    etag: Option<String>,
-    last_modified: Option<String>,
-    byte_size: usize,
-    synced_at: String,
 }
 
 #[derive(Clone, Copy)]
@@ -80,12 +73,14 @@ impl Cs2CatalogService {
         settings: Cs2Settings,
         cache: Cs2CacheConfig,
         l1_item_capacity: u64,
+        l1_ttl_secs: u64,
     ) -> Self {
         let storage = Cs2DiskStorage::new(&settings.data_dir);
         let client = Cs2CatalogClient::new(http, settings);
+        let item_l1_ttl = cache.item_ttl_secs.min(l1_ttl_secs).max(1);
         let item_cache = Cache::builder()
             .max_capacity(l1_item_capacity.max(1))
-            .time_to_live(Duration::from_secs(60))
+            .time_to_live(Duration::from_secs(item_l1_ttl))
             .build();
 
         Self {
@@ -157,80 +152,89 @@ impl Cs2CatalogService {
         let lock = self.acquire_dataset_lock(&meta_key).await;
         let _lock_guard = lock.lock().await;
 
-        let existing_meta = if force_refresh {
-            None
-        } else {
-            if self
+        if !force_refresh
+            && self
                 .redis
                 .get_json::<Cs2DatasetMeta>(&meta_key)
                 .await
                 .is_some()
-                && let Some(bytes) = self.storage.read_raw(language, category).await
-            {
-                return Ok(bytes);
+            && let Some(bytes) = self.storage.read_raw(language, category).await
+        {
+            return Ok(bytes);
+        }
+
+        let (bytes, _) = self
+            .fetch_and_persist_dataset(language, category, force_refresh, true)
+            .await?;
+        Ok(bytes.unwrap_or_default())
+    }
+
+    async fn fetch_and_persist_dataset(
+        &self,
+        language: Cs2Language,
+        category: Cs2Category,
+        force_refresh: bool,
+        return_bytes: bool,
+    ) -> Result<(Option<Vec<u8>>, SyncOutcome), Cs2ServiceError> {
+        let meta_key = Self::meta_key(language, category);
+        let has_file = !force_refresh && self.storage.exists(language, category).await;
+
+        let disk_meta = if has_file {
+            match self.storage.read_meta(language, category).await {
+                Some(meta) => Some(meta),
+                None => self.redis.get_json::<Cs2DatasetMeta>(&meta_key).await,
             }
-            self.redis.get_json::<Cs2DatasetMeta>(&meta_key).await
+        } else {
+            None
         };
 
-        let has_file = !force_refresh && self.storage.exists(language, category).await;
-        let (etag, last_modified) = match (has_file, existing_meta.as_ref()) {
+        let (etag, last_modified) = match (has_file, disk_meta.as_ref()) {
             (true, Some(meta)) => (meta.etag.as_deref(), meta.last_modified.as_deref()),
             _ => (None, None),
         };
 
-        match self
+        let fetched = match self
             .client
             .fetch_dataset(language, category, etag, last_modified)
             .await?
         {
-            Cs2FetchResult::Modified {
-                bytes,
-                etag,
-                last_modified,
-            } => {
-                self.storage
-                    .write_atomic(language, category, &bytes)
-                    .await
-                    .map_err(|_| Cs2ServiceError::StorageFailure)?;
-                let meta = Cs2DatasetMeta {
-                    etag,
-                    last_modified,
-                    byte_size: bytes.len(),
-                    synced_at: Self::now_iso(),
+            Cs2FetchResult::NotModified if has_file => {
+                let maybe_bytes = if return_bytes {
+                    self.storage.read_raw(language, category).await
+                } else {
+                    None
                 };
-                self.redis
-                    .set_json(&meta_key, &meta, self.cache.meta_ttl_secs)
-                    .await;
-                Ok(bytes)
+                if return_bytes && maybe_bytes.is_none() {
+                    self.client
+                        .fetch_dataset(language, category, None, None)
+                        .await?
+                } else {
+                    if let Some(mut meta) = disk_meta {
+                        meta.synced_at = Self::now_iso();
+                        let _ = self
+                            .storage
+                            .write_meta_atomic(language, category, &meta)
+                            .await;
+                        self.redis
+                            .set_json(
+                                &meta_key,
+                                &meta,
+                                saturating_ttl_i64(self.cache.meta_ttl_secs),
+                            )
+                            .await;
+                    }
+                    return Ok((maybe_bytes, SyncOutcome::NotModified));
+                }
             }
             Cs2FetchResult::NotModified => {
-                let Some(bytes) = self.storage.read_raw(language, category).await else {
-                    return self
-                        .fetch_unconditional(language, category, &meta_key)
-                        .await;
-                };
-                if let Some(mut meta) = existing_meta {
-                    meta.synced_at = Self::now_iso();
-                    self.redis
-                        .set_json(&meta_key, &meta, self.cache.meta_ttl_secs)
-                        .await;
-                }
-                Ok(bytes)
+                self.client
+                    .fetch_dataset(language, category, None, None)
+                    .await?
             }
-        }
-    }
+            modified @ Cs2FetchResult::Modified { .. } => modified,
+        };
 
-    async fn fetch_unconditional(
-        &self,
-        language: Cs2Language,
-        category: Cs2Category,
-        meta_key: &str,
-    ) -> Result<Vec<u8>, Cs2ServiceError> {
-        match self
-            .client
-            .fetch_dataset(language, category, None, None)
-            .await?
-        {
+        match fetched {
             Cs2FetchResult::Modified {
                 bytes,
                 etag,
@@ -246,10 +250,19 @@ impl Cs2CatalogService {
                     byte_size: bytes.len(),
                     synced_at: Self::now_iso(),
                 };
+                self.storage
+                    .write_meta_atomic(language, category, &meta)
+                    .await
+                    .map_err(|_| Cs2ServiceError::StorageFailure)?;
                 self.redis
-                    .set_json(meta_key, &meta, self.cache.meta_ttl_secs)
+                    .set_json(
+                        &meta_key,
+                        &meta,
+                        saturating_ttl_i64(self.cache.meta_ttl_secs),
+                    )
                     .await;
-                Ok(bytes)
+                let out = if return_bytes { Some(bytes) } else { None };
+                Ok((out, SyncOutcome::Updated))
             }
             Cs2FetchResult::NotModified => Err(Cs2ServiceError::Transport),
         }
@@ -306,7 +319,11 @@ impl Cs2CatalogService {
                     .insert(item_key.clone(), Arc::new(found.clone()))
                     .await;
                 self.redis
-                    .set_json(&item_key, &found, self.cache.item_ttl_secs)
+                    .set_json(
+                        &item_key,
+                        &found,
+                        saturating_ttl_i64(self.cache.item_ttl_secs),
+                    )
                     .await;
                 return Ok(found);
             }
@@ -393,7 +410,7 @@ impl Cs2CatalogService {
             .set_json(
                 CS2_SYNC_STATE_KEY,
                 &initial_status,
-                self.cache.sync_state_ttl_secs,
+                saturating_ttl_i64(self.cache.sync_state_ttl_secs),
             )
             .await;
 
@@ -437,7 +454,7 @@ impl Cs2CatalogService {
                         Ok(SyncOutcome::NotModified) => job.not_modified += 1,
                         Err(err) => {
                             job.failed += 1;
-                            if job.failures.len() < 100 {
+                            if job.failures.len() < MAX_TRACKED_SYNC_FAILURES {
                                 job.failures.push(Cs2SyncFailure {
                                     language: lang.as_code().to_owned(),
                                     category: cat.as_slug().to_owned(),
@@ -451,11 +468,15 @@ impl Cs2CatalogService {
             };
 
             if let Some(job) = snapshot
-                && (job.completed_categories % 10 == 0
+                && (job.completed_categories % SYNC_PROGRESS_FLUSH_INTERVAL == 0
                     || job.completed_categories == job.total_categories)
             {
                 self.redis
-                    .set_json(CS2_SYNC_STATE_KEY, &job, self.cache.sync_state_ttl_secs)
+                    .set_json(
+                        CS2_SYNC_STATE_KEY,
+                        &job,
+                        saturating_ttl_i64(self.cache.sync_state_ttl_secs),
+                    )
                     .await;
             }
         }
@@ -475,7 +496,11 @@ impl Cs2CatalogService {
 
         if let Some(job) = final_snapshot {
             self.redis
-                .set_json(CS2_SYNC_STATE_KEY, &job, self.cache.sync_state_ttl_secs)
+                .set_json(
+                    CS2_SYNC_STATE_KEY,
+                    &job,
+                    saturating_ttl_i64(self.cache.sync_state_ttl_secs),
+                )
                 .await;
         }
     }
@@ -489,48 +514,10 @@ impl Cs2CatalogService {
         let lock = self.acquire_dataset_lock(&meta_key).await;
         let _lock_guard = lock.lock().await;
 
-        let existing_meta = self.redis.get_json::<Cs2DatasetMeta>(&meta_key).await;
-        let has_file = self.storage.exists(language, category).await;
-        let (etag, last_modified) = match (has_file, existing_meta.as_ref()) {
-            (true, Some(meta)) => (meta.etag.as_deref(), meta.last_modified.as_deref()),
-            _ => (None, None),
-        };
-
-        match self
-            .client
-            .fetch_dataset(language, category, etag, last_modified)
-            .await?
-        {
-            Cs2FetchResult::Modified {
-                bytes,
-                etag,
-                last_modified,
-            } => {
-                self.storage
-                    .write_atomic(language, category, &bytes)
-                    .await
-                    .map_err(|_| Cs2ServiceError::StorageFailure)?;
-                let meta = Cs2DatasetMeta {
-                    etag,
-                    last_modified,
-                    byte_size: bytes.len(),
-                    synced_at: Self::now_iso(),
-                };
-                self.redis
-                    .set_json(&meta_key, &meta, self.cache.meta_ttl_secs)
-                    .await;
-                Ok(SyncOutcome::Updated)
-            }
-            Cs2FetchResult::NotModified => {
-                if let Some(mut meta) = existing_meta {
-                    meta.synced_at = Self::now_iso();
-                    self.redis
-                        .set_json(&meta_key, &meta, self.cache.meta_ttl_secs)
-                        .await;
-                }
-                Ok(SyncOutcome::NotModified)
-            }
-        }
+        let (_, outcome) = self
+            .fetch_and_persist_dataset(language, category, false, false)
+            .await?;
+        Ok(outcome)
     }
 
     pub async fn purge_cache(&self, language: Option<Cs2Language>) -> Cs2PurgeResponse {
@@ -561,6 +548,10 @@ impl Cs2CatalogService {
             deleted_files,
         }
     }
+}
+
+fn saturating_ttl_i64(secs: u64) -> i64 {
+    i64::try_from(secs).unwrap_or(i64::MAX)
 }
 
 fn filter_value_by_search(value: Value, keyword: &str) -> Value {

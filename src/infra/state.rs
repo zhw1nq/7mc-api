@@ -54,6 +54,7 @@ impl AppState {
             config.cs2.clone(),
             config.cache.cs2,
             config.cache.l1.cs2_item_max_capacity,
+            config.cache.l1.app_ttl_secs,
         );
         let l1_cache = Cache::builder()
             .max_capacity(config.cache.l1.app_max_capacity.max(1))

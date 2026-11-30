@@ -45,9 +45,9 @@ pub struct FaceitCacheConfig {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Cs2CacheConfig {
-    pub item_ttl_secs: i64,
-    pub meta_ttl_secs: i64,
-    pub sync_state_ttl_secs: i64,
+    pub item_ttl_secs: u64,
+    pub meta_ttl_secs: u64,
+    pub sync_state_ttl_secs: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -212,9 +212,9 @@ fn take_faceit(
 fn take_cs2(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<Cs2CacheConfig> {
     let mut keys = take_section(sections, "cs2")?;
     let cfg = Cs2CacheConfig {
-        item_ttl_secs: parse_int_field::<i64, _>(&mut keys, "cs2", "item_ttl_secs", "cache")?,
-        meta_ttl_secs: parse_int_field::<i64, _>(&mut keys, "cs2", "meta_ttl_secs", "cache")?,
-        sync_state_ttl_secs: parse_int_field::<i64, _>(
+        item_ttl_secs: parse_int_field::<u64, _>(&mut keys, "cs2", "item_ttl_secs", "cache")?,
+        meta_ttl_secs: parse_int_field::<u64, _>(&mut keys, "cs2", "meta_ttl_secs", "cache")?,
+        sync_state_ttl_secs: parse_int_field::<u64, _>(
             &mut keys,
             "cs2",
             "sync_state_ttl_secs",
