@@ -5,6 +5,7 @@ use moka::future::Cache;
 use reqwest::Client;
 use sqlx::MySqlPool;
 
+use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
 use crate::features::steam::service::SteamService;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub steam: SteamService,
     pub discord: DiscordService,
     pub faceit: FaceitService,
+    pub cs2_catalog: Cs2CatalogService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -46,6 +48,13 @@ impl AppState {
             config.cache.faceit,
             config.cache.l1.faceit_max_capacity,
         );
+        let cs2_catalog = Cs2CatalogService::new(
+            http.clone(),
+            redis.clone(),
+            config.cs2.clone(),
+            config.cache.cs2,
+            config.cache.l1.cs2_item_max_capacity,
+        );
         let l1_cache = Cache::builder()
             .max_capacity(config.cache.l1.app_max_capacity.max(1))
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
@@ -59,6 +68,7 @@ impl AppState {
             steam,
             discord,
             faceit,
+            cs2_catalog,
             l1_cache,
         }
     }

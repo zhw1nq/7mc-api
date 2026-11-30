@@ -1,6 +1,7 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::features::cs2_catalog::handler as cs2_handler;
 use crate::features::discord::handler as discord_handler;
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler as health_handler;
@@ -57,6 +58,34 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         &config.rate_limits.internal.faceit_avatar,
     );
 
+    let cs2_catalog_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(cs2_handler::get_cs2_status))
+            .routes(routes!(cs2_handler::get_cs2_languages))
+            .routes(routes!(cs2_handler::sync_cs2_languages))
+            .routes(routes!(cs2_handler::purge_cs2_cache))
+            .routes(routes!(cs2_handler::get_cs2_item_by_id))
+            .routes(routes!(cs2_handler::get_cs2_skins))
+            .routes(routes!(cs2_handler::get_cs2_skins_not_grouped))
+            .routes(routes!(cs2_handler::get_cs2_stickers))
+            .routes(routes!(cs2_handler::get_cs2_sticker_slabs))
+            .routes(routes!(cs2_handler::get_cs2_keychains))
+            .routes(routes!(cs2_handler::get_cs2_collections))
+            .routes(routes!(cs2_handler::get_cs2_crates))
+            .routes(routes!(cs2_handler::get_cs2_keys))
+            .routes(routes!(cs2_handler::get_cs2_collectibles))
+            .routes(routes!(cs2_handler::get_cs2_agents))
+            .routes(routes!(cs2_handler::get_cs2_patches))
+            .routes(routes!(cs2_handler::get_cs2_graffiti))
+            .routes(routes!(cs2_handler::get_cs2_music_kits))
+            .routes(routes!(cs2_handler::get_cs2_base_weapons))
+            .routes(routes!(cs2_handler::get_cs2_highlights))
+            .routes(routes!(cs2_handler::get_cs2_pets))
+            .routes(routes!(cs2_handler::get_cs2_inventory))
+            .routes(routes!(cs2_handler::get_cs2_category)),
+        &config.rate_limits.internal.cs2_catalog,
+    );
+
     OpenApiRouter::new()
         .routes(routes!(health_handler::health_internal))
         .merge(basic_steam_routes)
@@ -68,4 +97,5 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         .merge(basic_faceit_routes)
         .merge(faceit_routes)
         .merge(faceit_avatar_routes)
+        .merge(cs2_catalog_routes)
 }
