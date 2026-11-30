@@ -73,6 +73,8 @@ pub struct JsonCacheControl {
     pub basic_faceit: CacheControlPolicy,
     pub faceit: CacheControlPolicy,
     pub faceit_avatar: CacheControlPolicy,
+    pub cs2_catalog: CacheControlPolicy,
+    pub cs2_admin: CacheControlPolicy,
 }
 
 #[derive(Clone, Debug)]
@@ -106,6 +108,8 @@ impl CacheControlSettings {
             basic_faceit: take_policy(&mut sections, "json.basic_faceit")?,
             faceit: take_policy(&mut sections, "json.faceit")?,
             faceit_avatar: take_policy(&mut sections, "json.faceit_avatar")?,
+            cs2_catalog: take_policy(&mut sections, "json.cs2_catalog")?,
+            cs2_admin: take_policy(&mut sections, "json.cs2_admin")?,
         };
 
         if let Some(unknown) = sections.keys().next() {

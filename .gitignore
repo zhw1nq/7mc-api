@@ -1,5 +1,6 @@
 /target
 /debug
+/storage
 .env
 .env.*
 !.env.example

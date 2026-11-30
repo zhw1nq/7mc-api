@@ -105,6 +105,30 @@ impl<T> ApiJson<T> {
     }
 }
 
+pub struct ApiRawJson {
+    pub status: StatusCode,
+    pub message: String,
+    pub raw_json: Vec<u8>,
+    pub cache_control: Option<String>,
+}
+
+impl ApiRawJson {
+    pub fn ok(raw_json: Vec<u8>) -> Self {
+        Self {
+            status: StatusCode::OK,
+            message: String::from("Request successful"),
+            raw_json,
+            cache_control: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_cache(mut self, policy: &CacheControlPolicy) -> Self {
+        self.cache_control = Some(policy.header_value());
+        self
+    }
+}
+
 impl<T> IntoResponse for ApiJson<T>
 where
     T: Serialize,
@@ -129,11 +153,7 @@ where
                     bytes,
                 )
                     .into_response();
-                if let Some(ref cc) = self.cache_control
-                    && let Ok(val) = header::HeaderValue::from_str(cc)
-                {
-                    res.headers_mut().insert(header::CACHE_CONTROL, val);
-                }
+                attach_cache_control(&mut res, self.cache_control.as_deref());
                 res
             }
             Err(err) => {
@@ -141,5 +161,55 @@ where
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
+    }
+}
+
+impl IntoResponse for ApiRawJson {
+    fn into_response(self) -> Response {
+        let trimmed = self.raw_json.trim_ascii();
+        if trimmed.is_empty() {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+
+        let envelope = ApiResponse::<EmptyData> {
+            success: self.status.is_success(),
+            status_code: self.status.as_u16(),
+            error_code: None,
+            message: self.message,
+            data: None,
+            errors: None,
+            meta: None,
+            info: current_response_info(),
+        };
+
+        let Ok(mut prefix) = sonic_rs::to_vec(&envelope) else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        if prefix.pop() != Some(b'}') {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+
+        let mut bytes = Vec::with_capacity(prefix.len() + trimmed.len() + 10);
+        bytes.extend_from_slice(&prefix);
+        bytes.extend_from_slice(b",\"data\":");
+        bytes.extend_from_slice(trimmed);
+        bytes.push(b'}');
+
+        let mut res = (
+            self.status,
+            [(header::CONTENT_TYPE, "application/json")],
+            bytes,
+        )
+            .into_response();
+        attach_cache_control(&mut res, self.cache_control.as_deref());
+        res
+    }
+}
+
+fn attach_cache_control(res: &mut Response, cache_control: Option<&str>) {
+    if let Some(cc) = cache_control
+        && let Ok(val) = header::HeaderValue::from_str(cc)
+    {
+        res.headers_mut().insert(header::CACHE_CONTROL, val);
     }
 }

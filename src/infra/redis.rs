@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use fred::prelude::*;
 use fred::types::config::{ConnectionConfig, PerformanceConfig};
+use fred::types::{ClusterHash, CustomCommand};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -149,5 +150,69 @@ impl RedisStore {
                 tracing::warn!(error = %err, key, "Redis DECR failed");
             }
         }
+    }
+
+    pub async fn scan_keys(&self, pattern: &str) -> Vec<String> {
+        if !self.pool.is_connected() {
+            return Vec::new();
+        }
+        let full_pattern = self.prefixed(pattern);
+        let cmd = CustomCommand::new("SCAN", ClusterHash::Random, false);
+        let mut cursor = String::from("0");
+        let mut found = Vec::new();
+
+        loop {
+            let args = vec![
+                cursor.clone(),
+                String::from("MATCH"),
+                full_pattern.clone(),
+                String::from("COUNT"),
+                String::from("250"),
+            ];
+            match self
+                .pool
+                .custom::<(String, Vec<String>), _>(cmd.clone(), args)
+                .await
+            {
+                Ok((next_cursor, batch)) => {
+                    for full_key in batch {
+                        let key = full_key
+                            .strip_prefix(&self.key_prefix)
+                            .unwrap_or(&full_key)
+                            .to_owned();
+                        found.push(key);
+                    }
+                    if next_cursor == "0" {
+                        break;
+                    }
+                    cursor = next_cursor;
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, pattern, "Redis SCAN failed");
+                    break;
+                }
+            }
+        }
+
+        found
+    }
+
+    pub async fn del_keys(&self, keys: &[String]) -> u64 {
+        if !self.pool.is_connected() || keys.is_empty() {
+            return 0;
+        }
+        let mut deleted = 0_u64;
+        for chunk in keys.chunks(200) {
+            let full_keys: Vec<String> = chunk.iter().map(|key| self.prefixed(key)).collect();
+            match self.pool.del::<u64, _>(full_keys).await {
+                Ok(count) => {
+                    deleted = deleted.saturating_add(count);
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "Redis batch DEL failed");
+                }
+            }
+        }
+        deleted
     }
 }

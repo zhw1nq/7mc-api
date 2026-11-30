@@ -72,3 +72,8 @@ burst_size = 45
 enabled = true
 per_second = 50
 burst_size = 200
+
+[internal.cs2_catalog]
+enabled = true
+per_second = 20
+burst_size = 60

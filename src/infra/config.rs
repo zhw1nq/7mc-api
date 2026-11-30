@@ -209,6 +209,53 @@ impl FaceitSettings {
 }
 
 #[derive(Clone, Debug)]
+pub struct Cs2Settings {
+    pub api_base_url: String,
+    pub data_dir: String,
+    pub fallback_language: String,
+    pub local_concurrency: usize,
+    pub request_timeout_ms: u64,
+    pub max_retries: u32,
+    pub retry_base_delay_ms: u64,
+    pub circuit_breaker_threshold: u32,
+    pub circuit_breaker_cooldown_ms: u64,
+}
+
+impl Cs2Settings {
+    fn from_env(api_base_url: String, data_dir: String, fallback_language: String) -> Result<Self> {
+        Ok(Self {
+            api_base_url,
+            data_dir,
+            fallback_language,
+            local_concurrency: usize::try_from(parse_compile_u64(
+                "CS2_LOCAL_CONCURRENCY",
+                env!("CS2_LOCAL_CONCURRENCY"),
+            )?)?,
+            request_timeout_ms: parse_compile_u64(
+                "CS2_REQUEST_TIMEOUT_MS",
+                env!("CS2_REQUEST_TIMEOUT_MS"),
+            )?,
+            max_retries: u32::try_from(parse_compile_u64(
+                "CS2_MAX_RETRIES",
+                env!("CS2_MAX_RETRIES"),
+            )?)?,
+            retry_base_delay_ms: parse_compile_u64(
+                "CS2_RETRY_BASE_DELAY_MS",
+                env!("CS2_RETRY_BASE_DELAY_MS"),
+            )?,
+            circuit_breaker_threshold: u32::try_from(parse_compile_u64(
+                "CS2_CIRCUIT_BREAKER_THRESHOLD",
+                env!("CS2_CIRCUIT_BREAKER_THRESHOLD"),
+            )?)?,
+            circuit_breaker_cooldown_ms: parse_compile_u64(
+                "CS2_CIRCUIT_BREAKER_COOLDOWN_MS",
+                env!("CS2_CIRCUIT_BREAKER_COOLDOWN_MS"),
+            )?,
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct AppConfig {
     pub app_env: String,
     pub prod_env: String,
@@ -239,6 +286,7 @@ pub struct AppConfig {
     pub steam: SteamSettings,
     pub discord: DiscordSettings,
     pub faceit: FaceitSettings,
+    pub cs2: Cs2Settings,
 }
 
 impl AppConfig {
@@ -275,6 +323,9 @@ impl AppConfig {
         let discord_bot_token = parse_optional_env("DISCORD_BOT_TOKEN");
         let discord_guild_id = parse_optional_env("DISCORD_GUILD_ID");
         let discord_gateway_enabled = parse_required::<bool>("DISCORD_GATEWAY_ENABLED")?;
+        let cs2_api_base_url = require_env("CS2_API_BASE_URL")?;
+        let cs2_data_dir = require_env("CS2_DATA_DIR")?;
+        let cs2_fallback_language = require_env("CS2_FALLBACK_LANGUAGE")?;
 
         let cors_origins: Vec<String> = cors_raw
             .split(',')
@@ -306,6 +357,7 @@ impl AppConfig {
             discord_gateway_enabled,
         )?;
         let faceit = FaceitSettings::from_build_env(faceit_api_key)?;
+        let cs2 = Cs2Settings::from_env(cs2_api_base_url, cs2_data_dir, cs2_fallback_language)?;
 
         Ok(Self {
             app_env,
@@ -336,6 +388,7 @@ impl AppConfig {
             steam,
             discord,
             faceit,
+            cs2,
         })
     }
 

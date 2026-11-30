@@ -94,6 +94,22 @@ fn main() {
             ("recent_matches_limit", "FACEIT_RECENT_MATCHES_LIMIT"),
         ],
     );
+
+    emit_metadata_mappings(
+        &manifest,
+        "cs2",
+        &[
+            ("local_concurrency", "CS2_LOCAL_CONCURRENCY"),
+            ("request_timeout_ms", "CS2_REQUEST_TIMEOUT_MS"),
+            ("max_retries", "CS2_MAX_RETRIES"),
+            ("retry_base_delay_ms", "CS2_RETRY_BASE_DELAY_MS"),
+            ("circuit_breaker_threshold", "CS2_CIRCUIT_BREAKER_THRESHOLD"),
+            (
+                "circuit_breaker_cooldown_ms",
+                "CS2_CIRCUIT_BREAKER_COOLDOWN_MS",
+            ),
+        ],
+    );
 }
 
 fn emit_metadata_mappings(manifest: &str, section: &str, mappings: &[(&str, &str)]) {

@@ -12,6 +12,7 @@ pub struct L1CacheConfig {
     pub steam_max_capacity: u64,
     pub discord_max_capacity: u64,
     pub faceit_max_capacity: u64,
+    pub cs2_item_max_capacity: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,12 +44,20 @@ pub struct FaceitCacheConfig {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct Cs2CacheConfig {
+    pub item_ttl_secs: i64,
+    pub meta_ttl_secs: i64,
+    pub sync_state_ttl_secs: i64,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct CacheSettings {
     pub l1: L1CacheConfig,
     pub auth: AuthCacheConfig,
     pub steam: SteamCacheConfig,
     pub discord: DiscordCacheConfig,
     pub faceit: FaceitCacheConfig,
+    pub cs2: Cs2CacheConfig,
 }
 
 impl CacheSettings {
@@ -66,6 +75,7 @@ impl CacheSettings {
         let steam = take_steam(&mut sections)?;
         let discord = take_discord(&mut sections)?;
         let faceit = take_faceit(&mut sections)?;
+        let cs2 = take_cs2(&mut sections)?;
 
         if let Some(unknown) = sections.keys().next() {
             bail!("Unknown cache config section: [{unknown}]");
@@ -77,6 +87,7 @@ impl CacheSettings {
             steam,
             discord,
             faceit,
+            cs2,
         })
     }
 }
@@ -102,6 +113,12 @@ fn take_l1(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<L1
             &mut keys,
             "l1",
             "faceit_max_capacity",
+            "cache",
+        )?,
+        cs2_item_max_capacity: parse_int_field::<u64, _>(
+            &mut keys,
+            "l1",
+            "cs2_item_max_capacity",
             "cache",
         )?,
     };
@@ -189,6 +206,22 @@ fn take_faceit(
         basic_ttl_secs: parse_int_field::<u64, _>(&mut keys, "faceit", "basic_ttl_secs", "cache")?,
     };
     ensure_no_unknown_keys(&keys, "faceit")?;
+    Ok(cfg)
+}
+
+fn take_cs2(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<Cs2CacheConfig> {
+    let mut keys = take_section(sections, "cs2")?;
+    let cfg = Cs2CacheConfig {
+        item_ttl_secs: parse_int_field::<i64, _>(&mut keys, "cs2", "item_ttl_secs", "cache")?,
+        meta_ttl_secs: parse_int_field::<i64, _>(&mut keys, "cs2", "meta_ttl_secs", "cache")?,
+        sync_state_ttl_secs: parse_int_field::<i64, _>(
+            &mut keys,
+            "cs2",
+            "sync_state_ttl_secs",
+            "cache",
+        )?,
+    };
+    ensure_no_unknown_keys(&keys, "cs2")?;
     Ok(cfg)
 }
 

@@ -4,6 +4,7 @@ app_ttl_secs = 60
 steam_max_capacity = 5000
 discord_max_capacity = 5000
 faceit_max_capacity = 5000
+cs2_item_max_capacity = 5000
 
 [auth]
 api_key_ttl_secs = 300
@@ -24,3 +25,8 @@ presence_cache_capacity = 50000
 lookup_ttl_secs = 7200
 profile_ttl_secs = 300
 basic_ttl_secs = 300
+
+[cs2]
+item_ttl_secs = 86400
+meta_ttl_secs = 86400
+sync_state_ttl_secs = 3600
