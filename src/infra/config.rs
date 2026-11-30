@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail};
 
+use crate::infra::cache_control_config::CacheControlSettings;
 use crate::infra::rate_limit_config::RateLimitSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -286,6 +287,7 @@ pub struct AppConfig {
     pub auth_dev_skip: bool,
     pub api_server_key: String,
     pub rate_limits: RateLimitSettings,
+    pub cache_control: CacheControlSettings,
     pub swagger_enabled: bool,
     pub steam: SteamSettings,
     pub discord: DiscordSettings,
@@ -315,6 +317,8 @@ impl AppConfig {
         let api_server_key = require_env("API_SERVER_KEY")?;
         let rate_limit_config_path = require_env("RATE_LIMIT_CONFIG_PATH")?;
         let rate_limits = RateLimitSettings::from_file(&rate_limit_config_path)?;
+        let cache_control_config_path = require_env("CACHE_CONTROL_CONFIG_PATH")?;
+        let cache_control = CacheControlSettings::from_file(&cache_control_config_path)?;
         let swagger_enabled = parse_required::<bool>("SWAGGER_ENABLED")?;
         let steam_api_key = parse_optional_env("STEAM_API_KEY");
         let faceit_api_key = parse_optional_env("FACEIT_API_KEY");
@@ -377,6 +381,7 @@ impl AppConfig {
             auth_dev_skip,
             api_server_key,
             rate_limits,
+            cache_control,
             swagger_enabled,
             steam,
             discord,
