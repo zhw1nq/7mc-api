@@ -328,7 +328,7 @@ TABLE OF CONTENTS
   Description : Compact FACEIT summary for CS2 server plugins (returns graceful empty fields
                 when player has no linked FACEIT account).
 
-[POST /server/faceit/batch-lookup]
+[POST /server/faceit/player/batch-lookup]
   API Mode    : server
   Auth Guard  : RequireServerKey (Header `X-API-SERVERKEY` checked against `API_SERVER_KEY`;
                 bypassed in non-production when AUTH_DEV_SKIP=true)
