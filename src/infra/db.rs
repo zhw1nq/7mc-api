@@ -19,9 +19,10 @@ pub struct MigrationEntryStatus {
 }
 
 fn pool_options(config: &AppConfig, acquire_timeout: Duration) -> MySqlPoolOptions {
-    let min_connections = (config.database_max_connections / 4).clamp(2, 5);
+    let max_connections = config.database_max_connections.max(1);
+    let min_connections = (max_connections / 4).clamp(1, 5).min(max_connections);
     MySqlPoolOptions::new()
-        .max_connections(config.database_max_connections)
+        .max_connections(max_connections)
         .min_connections(min_connections)
         .acquire_timeout(acquire_timeout)
         .idle_timeout(Duration::from_secs(300))
