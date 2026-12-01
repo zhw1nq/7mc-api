@@ -23,7 +23,7 @@ use crate::features::discord::gateway::DiscordGateway;
 use crate::features::discord::snowflake::{
     format_discord_avatar_url, format_discord_badge_icon_url, format_discord_banner_url,
     format_discord_clan_badge_url, format_discord_decoration_asset_urls,
-    format_discord_nameplate_asset_urls, resolve_discord_user_id,
+    format_discord_nameplate_asset_urls, is_safe_asset_segment, resolve_discord_user_id,
 };
 use crate::infra::cache_config::DiscordCacheConfig;
 use crate::infra::config::DiscordSettings;
@@ -103,6 +103,10 @@ impl DiscordService {
         input: &str,
     ) -> Result<BasicDiscordData, DiscordServiceError> {
         let user_id = resolve_discord_user_id(input).ok_or(DiscordServiceError::NotFound)?;
+        let neg_key = format!("discord:basic:neg:{user_id}");
+        if self.redis.get_raw(&neg_key).await.is_some() {
+            return Err(DiscordServiceError::NotFound);
+        }
         let lookup_key = format!("discord:lookup:{user_id}");
 
         if let Some(lookup) = self
@@ -131,23 +135,29 @@ impl DiscordService {
         let gateway = self.gateway.clone();
         let user_id_owned = user_id.clone();
 
-        let mut data = self
+        let result = self
             .cache_wrap(&basic_key, ttl, || async move {
                 let raw = client
                     .fetch_user_profile(&user_id_owned)
                     .await
                     .map_err(DiscordServiceError::from)?
                     .ok_or(DiscordServiceError::NotFound)?;
+                let safe_id =
+                    if raw.user.id.bytes().all(|b| b.is_ascii_digit()) && !raw.user.id.is_empty() {
+                        raw.user.id.clone()
+                    } else {
+                        user_id_owned
+                    };
                 let cdn_base = client.settings().cdn_base_url;
                 let avatar_url =
-                    format_discord_avatar_url(cdn_base, &raw.user.id, raw.user.avatar.as_deref());
+                    format_discord_avatar_url(cdn_base, &safe_id, raw.user.avatar.as_deref());
                 let banner_url =
-                    format_discord_banner_url(cdn_base, &raw.user.id, raw.user.banner.as_deref());
-                let presence = parse_presence(gateway.get_presence(&raw.user.id).await, &raw);
+                    format_discord_banner_url(cdn_base, &safe_id, raw.user.banner.as_deref());
+                let presence = parse_presence(gateway.get_presence(&safe_id).await, &raw);
 
                 Ok(BasicDiscordData {
-                    profile_url: format!("https://discord.com/users/{}", raw.user.id),
-                    id: raw.user.id,
+                    profile_url: format!("https://discord.com/users/{safe_id}"),
+                    id: safe_id,
                     username: raw.user.username,
                     global_name: raw.user.global_name,
                     avatar_url,
@@ -155,7 +165,16 @@ impl DiscordService {
                     presence_status: presence.status,
                 })
             })
-            .await?;
+            .await;
+
+        let mut data = match result {
+            Ok(val) => val,
+            Err(DiscordServiceError::NotFound) => {
+                self.redis.set_json(&neg_key, &true, 30).await;
+                return Err(DiscordServiceError::NotFound);
+            }
+            Err(err) => return Err(err),
+        };
 
         if let Some(live) = self.gateway.get_presence(&user_id).await {
             data.presence_status = live.status;
@@ -196,7 +215,7 @@ impl DiscordService {
     }
 
     async fn get_collectible_product(&self, sku_id: &str) -> Option<DiscordCollectibleProduct> {
-        if sku_id.is_empty() {
+        if !is_safe_asset_segment(sku_id) {
             return None;
         }
         let cache_key = format!("discord:collectible:{sku_id}");
@@ -218,12 +237,16 @@ impl DiscordService {
         self,
         user_id: &str,
     ) -> Result<DiscordLookupResult, DiscordServiceError> {
-        let raw = self
+        let mut raw = self
             .client
             .fetch_user_profile(user_id)
             .await
             .map_err(DiscordServiceError::from)?
             .ok_or(DiscordServiceError::NotFound)?;
+
+        if raw.user.id.is_empty() || !raw.user.id.bytes().all(|b| b.is_ascii_digit()) {
+            raw.user.id = user_id.to_owned();
+        }
 
         let decoration_sku = raw
             .user

@@ -244,7 +244,7 @@ async fn serve_avatar(
     };
 
     proxy_image(
-        &state.http,
+        &state.proxy_http,
         &url,
         &state.config.cache_control.media.discord_avatar,
     )
