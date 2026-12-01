@@ -60,7 +60,8 @@ pub async fn get_internal_steam_profile(
     Path(param): Path<SteamLookupParam>,
 ) -> Result<ApiJson<SteamLookupData>, AppError> {
     let identifier = validate_identifier(&param)?;
-    let proxy_prefix = format!("{}/internal/steam/avatar", state.config.app_url);
+    let base_url = state.config.app_url.trim_end_matches('/');
+    let proxy_prefix = format!("{base_url}/internal/steam/avatar");
 
     let data = Box::pin(state.steam.get_lookup_data(&identifier, &proxy_prefix))
         .await
@@ -89,7 +90,8 @@ pub async fn get_internal_steam_avatar(
     Path(param): Path<SteamLookupParam>,
     Query(query): Query<SteamAvatarQuery>,
 ) -> Result<Response, AppError> {
-    let proxy_prefix = format!("{}/internal/steam/avatar", state.config.app_url);
+    let base_url = state.config.app_url.trim_end_matches('/');
+    let proxy_prefix = format!("{base_url}/internal/steam/avatar");
     serve_avatar(&state, &param, &query, &proxy_prefix).await
 }
 
@@ -116,7 +118,8 @@ pub async fn get_public_steam_profile(
 ) -> Result<ApiJson<SteamLookupData>, AppError> {
     api_key.require(&["steam:profile:read"])?;
     let identifier = validate_identifier(&param)?;
-    let proxy_prefix = format!("{}/v2/steam/avatar", state.config.app_url);
+    let base_url = state.config.app_url.trim_end_matches('/');
+    let proxy_prefix = format!("{base_url}/v2/steam/avatar");
 
     let data = Box::pin(state.steam.get_lookup_data(&identifier, &proxy_prefix))
         .await
@@ -148,7 +151,8 @@ pub async fn get_public_steam_avatar(
     Query(query): Query<SteamAvatarQuery>,
 ) -> Result<Response, AppError> {
     api_key.require(&["steam:avatar:read"])?;
-    let proxy_prefix = format!("{}/v2/steam/avatar", state.config.app_url);
+    let base_url = state.config.app_url.trim_end_matches('/');
+    let proxy_prefix = format!("{base_url}/v2/steam/avatar");
     serve_avatar(&state, &param, &query, &proxy_prefix).await
 }
 
@@ -214,7 +218,7 @@ async fn serve_avatar(
     }
 
     proxy_image(
-        &state.http,
+        &state.proxy_http,
         &target_url,
         &state.config.cache_control.media.steam_avatar,
     )

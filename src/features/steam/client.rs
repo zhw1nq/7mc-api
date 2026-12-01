@@ -105,13 +105,19 @@ impl SteamApiClient {
 
     fn record_success(&self) {
         self.consecutive_failures.store(0, Ordering::Release);
+        self.circuit_open_until_ms.store(0, Ordering::Release);
     }
 
     fn record_failure(&self, sanitized_url: &str, status: Option<u16>) {
+        let now = Self::current_epoch_ms();
+        let until = self.circuit_open_until_ms.load(Ordering::Acquire);
+        if until > 0 && until <= now {
+            self.circuit_open_until_ms.store(0, Ordering::Release);
+            self.consecutive_failures.store(0, Ordering::Release);
+        }
         let failures = self.consecutive_failures.fetch_add(1, Ordering::AcqRel) + 1;
         if failures >= self.settings.circuit_breaker_threshold {
-            let open_until =
-                Self::current_epoch_ms().saturating_add(self.settings.circuit_breaker_cooldown_ms);
+            let open_until = now.saturating_add(self.settings.circuit_breaker_cooldown_ms);
             self.circuit_open_until_ms
                 .store(open_until, Ordering::Release);
             tracing::error!(
@@ -131,10 +137,8 @@ impl SteamApiClient {
             return secs.saturating_mul(1000).clamp(100, MAX_RETRY_AFTER_MS);
         }
 
-        let base = self
-            .settings
-            .retry_base_delay_ms
-            .saturating_mul(1 << attempt);
+        let exp = 1_u64.checked_shl(attempt).unwrap_or(16);
+        let base = self.settings.retry_base_delay_ms.saturating_mul(exp);
         let seq = self.jitter_counter.fetch_add(1, Ordering::Relaxed);
         let jitter_range = (base / 4).max(1);
         let jitter = seq % jitter_range;
@@ -295,7 +299,9 @@ impl SteamApiClient {
             return Ok(None);
         };
         if inner.success == Some(1) {
-            Ok(inner.steamid)
+            Ok(inner
+                .steamid
+                .filter(|id| crate::features::steam::steam_id::is_steam_id64(id)))
         } else {
             Ok(None)
         }
@@ -553,6 +559,7 @@ fn map_player_summary(player: PlayerSummaryRaw, fallback_steam_id: &str) -> Stea
     SteamPlayerSummary {
         steam_id: player
             .steamid
+            .filter(|id| crate::features::steam::steam_id::is_steam_id64(id))
             .unwrap_or_else(|| fallback_steam_id.to_owned()),
         persona_name: player.personaname.unwrap_or_default(),
         avatar_small_url: player.avatar.unwrap_or_default(),

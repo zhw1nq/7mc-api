@@ -112,7 +112,20 @@ impl SteamService {
     }
 
     pub async fn get_basic_steam(&self, input: &str) -> Result<BasicSteamData, SteamServiceError> {
-        let steam_id = self.resolve_to_steam_id64(input).await?;
+        let trimmed = input.trim();
+        let neg_key = format!("steam:basic:neg:{}", trimmed.to_ascii_lowercase());
+        if self.redis.get_raw(&neg_key).await.is_some() {
+            return Err(SteamServiceError::NotFound);
+        }
+
+        let steam_id = match self.resolve_to_steam_id64(trimmed).await {
+            Ok(id) => id,
+            Err(SteamServiceError::NotFound) => {
+                self.redis.set_json(&neg_key, &true, 30).await;
+                return Err(SteamServiceError::NotFound);
+            }
+            Err(err) => return Err(err),
+        };
         let lookup_key = format!("steam:lookup:{steam_id}");
 
         if let Some(lookup) = self.read_cached_only::<SteamLookupData>(&lookup_key).await {
@@ -131,28 +144,34 @@ impl SteamService {
         let community_url = self.client.settings().community_base_url;
         let steam_id_owned = steam_id.clone();
 
-        self.cache_wrap(&basic_key, ttl, || async move {
-            let player = client
-                .get_player_summary(&steam_id_owned)
-                .await
-                .map_err(SteamServiceError::from)?
-                .ok_or(SteamServiceError::NotFound)?;
+        let result = self
+            .cache_wrap(&basic_key, ttl, || async move {
+                let player = client
+                    .get_player_summary(&steam_id_owned)
+                    .await
+                    .map_err(SteamServiceError::from)?
+                    .ok_or(SteamServiceError::NotFound)?;
 
-            let identities = compute_steam_identities(
-                &player.steam_id,
-                Some(&player.profile_url),
-                community_url,
-            );
+                let identities = compute_steam_identities(
+                    &player.steam_id,
+                    Some(&player.profile_url),
+                    community_url,
+                );
 
-            Ok(BasicSteamData {
-                steam_id64: identities.steam_id64,
-                display_name: player.persona_name,
-                avatar_url: player.avatar_full_url,
-                vanity_url: identities.vanity_url,
-                profile_url: identities.profile_url,
+                Ok(BasicSteamData {
+                    steam_id64: identities.steam_id64,
+                    display_name: player.persona_name,
+                    avatar_url: player.avatar_full_url,
+                    vanity_url: identities.vanity_url,
+                    profile_url: identities.profile_url,
+                })
             })
-        })
-        .await
+            .await;
+
+        if matches!(result, Err(SteamServiceError::NotFound)) {
+            self.redis.set_json(&neg_key, &true, 30).await;
+        }
+        result
     }
 
     pub async fn get_lookup_data(
@@ -238,7 +257,9 @@ impl SteamService {
         let raw = self
             .coalesce_cache
             .try_get_with_by_ref(key, async move {
-                if let Some(cached_raw) = redis.get_raw(&key_owned).await {
+                if let Some(cached_raw) = redis.get_raw(&key_owned).await
+                    && sonic_rs::from_str::<T>(&cached_raw).is_ok()
+                {
                     return Ok(Arc::new(cached_raw));
                 }
 
