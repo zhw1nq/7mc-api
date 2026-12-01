@@ -88,6 +88,10 @@ impl FaceitService {
         identifier: &str,
     ) -> Result<BasicFaceitData, FaceitServiceError> {
         let canonical = canonical_identifier_key(identifier);
+        let neg_key = format!("faceit:basic:neg:{canonical}");
+        if self.redis.get_raw(&neg_key).await.is_some() {
+            return Err(FaceitServiceError::NotFound);
+        }
         let lookup_key = format!("faceit:lookup:{canonical}");
 
         if let Some(lookup) = self
@@ -107,22 +111,28 @@ impl FaceitService {
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
-        self.cache_wrap(&basic_key, ttl, || async move {
-            let raw = fetch_raw_player(&client, &ident_owned).await?;
-            let encoded = percent_encode_segment(&raw.nickname);
-            let level = raw
-                .games
-                .as_ref()
-                .and_then(|g| g.get("cs2"))
-                .and_then(|cs2| cs2.skill_level);
-            Ok(BasicFaceitData {
-                name: raw.nickname,
-                level,
-                avatar: raw.avatar.filter(|s| !s.is_empty()),
-                link: format!("https://www.faceit.com/en/players/{encoded}"),
+        let result = self
+            .cache_wrap(&basic_key, ttl, || async move {
+                let raw = fetch_raw_player(&client, &ident_owned).await?;
+                let encoded = percent_encode_segment(&raw.nickname);
+                let level = raw
+                    .games
+                    .as_ref()
+                    .and_then(|g| g.get("cs2"))
+                    .and_then(|cs2| cs2.skill_level);
+                Ok(BasicFaceitData {
+                    name: raw.nickname,
+                    level,
+                    avatar: raw.avatar.filter(|s| !s.is_empty()),
+                    link: format!("https://www.faceit.com/en/players/{encoded}"),
+                })
             })
-        })
-        .await
+            .await;
+
+        if matches!(result, Err(FaceitServiceError::NotFound)) {
+            self.redis.set_json(&neg_key, &true, 30).await;
+        }
+        result
     }
 
     pub async fn get_lookup_data(
@@ -184,7 +194,8 @@ impl FaceitService {
         steam_id: &str,
     ) -> Result<FaceitGameServerPlayerSummary, FaceitServiceError> {
         let trimmed = steam_id.trim();
-        let cache_key = format!("faceit:server:{trimmed}");
+        let canonical = canonical_identifier_key(trimmed);
+        let cache_key = format!("faceit:server:{canonical}");
         let ttl = saturating_ttl_i64(self.cache.profile_ttl_secs);
         let client = self.client.clone();
         let steam_owned = trimmed.to_owned();
