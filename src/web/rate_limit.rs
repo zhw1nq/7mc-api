@@ -5,7 +5,7 @@ use axum::response::IntoResponse;
 use tower_governor::GovernorLayer;
 use tower_governor::errors::GovernorError;
 use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::{KeyExtractor, SmartIpKeyExtractor};
+use tower_governor::key_extractor::{KeyExtractor, PeerIpKeyExtractor, SmartIpKeyExtractor};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::infra::rate_limit_config::RateLimitPolicy;
@@ -18,10 +18,13 @@ impl KeyExtractor for FallbackIpKeyExtractor {
     type Key = IpAddr;
 
     fn extract<T>(&self, req: &axum::http::Request<T>) -> Result<Self::Key, GovernorError> {
-        match SmartIpKeyExtractor.extract(req) {
-            Ok(ip) => Ok(ip),
-            Err(_) => Ok(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        if let Ok(ip) = SmartIpKeyExtractor.extract(req) {
+            return Ok(ip);
         }
+        if let Ok(ip) = PeerIpKeyExtractor.extract(req) {
+            return Ok(ip);
+        }
+        Ok(IpAddr::V4(Ipv4Addr::LOCALHOST))
     }
 }
 
@@ -44,6 +47,17 @@ pub fn apply_ip_rate_limit<S: Clone + Send + Sync + 'static>(
         .burst_size(burst)
         .finish()
         .expect("invalid governor rate limit configuration");
+
+    let limiter = conf.limiter().clone();
+    if tokio::runtime::Handle::try_current().is_ok() {
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                interval.tick().await;
+                limiter.retain_recent();
+            }
+        });
+    }
 
     let layer = GovernorLayer::new(conf).error_handler(|_err| {
         AppError::TooManyRequests(String::from("Too many requests")).into_response()

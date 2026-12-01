@@ -1,22 +1,22 @@
 [media.steam_avatar]
 enabled = true
-visibility = "public"
+visibility = "private"
 max_age_secs = 86400
-s_maxage_secs = 86400
+s_maxage_secs = 0
 stale_while_revalidate_secs = 3600
 
 [media.discord_avatar]
 enabled = true
-visibility = "public"
+visibility = "private"
 max_age_secs = 86400
-s_maxage_secs = 86400
+s_maxage_secs = 0
 stale_while_revalidate_secs = 3600
 
 [media.faceit_avatar]
 enabled = true
-visibility = "public"
+visibility = "private"
 max_age_secs = 86400
-s_maxage_secs = 86400
+s_maxage_secs = 0
 stale_while_revalidate_secs = 3600
 
 [json.basic_steam]

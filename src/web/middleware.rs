@@ -50,7 +50,7 @@ pub async fn request_context_middleware(
         .get(&header_name)
         .and_then(|val| val.to_str().ok())
         .map(str::trim)
-        .filter(|val| !val.is_empty())
+        .filter(|val| is_valid_request_id(val))
         .map_or_else(|| Uuid::now_v7().to_string(), ToOwned::to_owned);
 
     let header_value = HeaderValue::from_str(&request_id).ok();
@@ -172,4 +172,12 @@ pub fn is_production_context() -> bool {
     REQUEST_CONTEXT
         .try_with(|ctx| ctx.meta.is_production)
         .unwrap_or(false)
+}
+
+fn is_valid_request_id(val: &str) -> bool {
+    !val.is_empty()
+        && val.len() <= 64
+        && val
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }

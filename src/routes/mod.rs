@@ -81,13 +81,13 @@ pub fn build_router(state: AppState) -> Router {
         .fallback(not_found_handler)
         .with_state(state)
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
-        .layer(middleware::from_fn_with_state(
-            meta_config,
-            request_context_middleware,
-        ))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
+        ))
+        .layer(middleware::from_fn_with_state(
+            meta_config,
+            request_context_middleware,
         ))
         .layer(compression);
 
