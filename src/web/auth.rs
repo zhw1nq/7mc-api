@@ -60,6 +60,7 @@ pub struct AdminPrincipal {
     pub steam_id64: Option<String>,
     pub permissions: Vec<String>,
     pub is_system: bool,
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 impl AdminPrincipal {
@@ -191,13 +192,13 @@ fn check_server_key_header(parts: &Parts, state: &AppState) -> Result<RequireSer
 
     let provided = parts
         .headers
-        .get("x-api-serverkey")
+        .get("api-server-key")
         .and_then(|val| val.to_str().ok())
         .map(str::trim)
         .filter(|val| !val.is_empty())
         .ok_or_else(|| {
             AppError::Unauthorized(String::from(
-                "Missing Server API key. Provide X-API-SERVERKEY header.",
+                "Missing Server API key. Provide API-SERVER-KEY header.",
             ))
         })?;
 
@@ -235,7 +236,13 @@ pub fn match_scope(assigned_scope: &str, required_scope: &str) -> bool {
 
     for (idx, part) in assigned_parts.iter().enumerate() {
         if *part == "*" {
-            return true;
+            if idx + 1 == assigned_parts.len() {
+                return required_parts.len() > idx;
+            }
+            if required_parts.get(idx).is_none() {
+                return false;
+            }
+            continue;
         }
         if required_parts.get(idx) != Some(part) {
             return false;
@@ -313,14 +320,21 @@ async fn validate_api_key(state: &AppState, raw_key: &str) -> Result<ApiKeyPrinc
 
     check_api_key_rate_limit(state, &principal.id, principal.rate_limit_per_minute).await?;
 
-    let db = state.db.clone();
-    let key_id = principal.id.clone();
-    tokio::spawn(async move {
-        let _ = sqlx::query("UPDATE api_keys SET last_used_at = NOW() WHERE id = ?")
-            .bind(key_id)
-            .execute(&db)
+    let last_used_key = format!("apikey:used:{}", principal.id);
+    if state.l1_cache.get(&last_used_key).await.is_none() {
+        state
+            .l1_cache
+            .insert(last_used_key, Arc::new(String::from("1")))
             .await;
-    });
+        let db = state.db.clone();
+        let key_id = principal.id.clone();
+        tokio::spawn(async move {
+            let _ = sqlx::query("UPDATE api_keys SET last_used_at = NOW() WHERE id = ?")
+                .bind(key_id)
+                .execute(&db)
+                .await;
+        });
+    }
 
     Ok(principal)
 }
@@ -335,13 +349,21 @@ async fn check_api_key_rate_limit(
     }
     let window = Utc::now().timestamp() / 60;
     let rate_key = format!("ratelimit:apikey:{key_id}:{window}");
-    if let Some(count) = state.redis.incr_with_ttl(&rate_key, 60).await {
-        let limit = u64::try_from(limit_per_minute).unwrap_or(u64::MAX);
-        if count > limit {
-            return Err(AppError::TooManyRequests(format!(
-                "Too Many Requests: API key rate limit of {limit_per_minute} requests/min exceeded"
+    match state.redis.incr_with_ttl(&rate_key, 60).await {
+        Some(count) => {
+            let limit = u64::try_from(limit_per_minute).unwrap_or(u64::MAX);
+            if count > limit {
+                return Err(AppError::TooManyRequests(format!(
+                    "Too Many Requests: API key rate limit of {limit_per_minute} requests/min exceeded"
+                )));
+            }
+        }
+        None if state.config.is_production() => {
+            return Err(AppError::ServiceUnavailable(String::from(
+                "API key rate limit verification unavailable",
             )));
         }
+        None => {}
     }
     Ok(())
 }
@@ -350,6 +372,7 @@ async fn verify_jwt_claims(state: &AppState, token: &str) -> Result<JwtClaims, A
     let mut validation = Validation::new(Algorithm::HS256);
     validation.set_issuer(&[&state.config.jwt_issuer]);
     validation.validate_exp = true;
+    validation.validate_nbf = true;
 
     let decoding_key = DecodingKey::from_secret(state.config.jwt_access_secret.as_bytes())
         .map_err(|_| AppError::Internal(anyhow::anyhow!("Invalid JWT secret configuration")))?;
@@ -357,7 +380,7 @@ async fn verify_jwt_claims(state: &AppState, token: &str) -> Result<JwtClaims, A
     let decoded = decode::<JwtClaims>(token, &decoding_key, &validation)
         .map_err(|_| AppError::Unauthorized(String::from("Invalid or expired token")))?;
 
-    if is_token_revoked(state, &decoded.claims).await {
+    if is_token_revoked(state, &decoded.claims).await? {
         return Err(AppError::Unauthorized(String::from(
             "Token has been revoked",
         )));
@@ -366,42 +389,56 @@ async fn verify_jwt_claims(state: &AppState, token: &str) -> Result<JwtClaims, A
     Ok(decoded.claims)
 }
 
-async fn is_token_revoked(state: &AppState, claims: &JwtClaims) -> bool {
+async fn is_token_revoked(state: &AppState, claims: &JwtClaims) -> Result<bool, AppError> {
     let issued_at_ms = claims.iat.saturating_mul(1000);
 
     if let Some(sid) = claims.sid.as_deref() {
         let key = format!("auth:revoked:session:{sid}");
-        if let Some(revoked_at) = read_revoked_timestamp(state, &key).await
+        if let Some(revoked_at) = read_revoked_timestamp(state, &key).await?
             && issued_at_ms <= revoked_at
         {
-            return true;
+            return Ok(true);
         }
     }
 
     let user_key = format!("auth:revoked:user:{}", claims.sub);
-    if let Some(revoked_at) = read_revoked_timestamp(state, &user_key).await
+    if let Some(revoked_at) = read_revoked_timestamp(state, &user_key).await?
         && issued_at_ms <= revoked_at
     {
-        return true;
+        return Ok(true);
     }
 
-    false
+    Ok(false)
 }
 
-async fn read_revoked_timestamp(state: &AppState, key: &str) -> Option<i64> {
+async fn read_revoked_timestamp(state: &AppState, key: &str) -> Result<Option<i64>, AppError> {
     if let Some(cached) = state.l1_cache.get(key).await
         && let Ok(ts) = cached.parse::<i64>()
     {
-        return Some(ts);
+        return Ok(Some(ts));
     }
 
-    let raw = state.redis.get_raw(key).await?;
-    let parsed = raw.trim().parse::<i64>().ok()?;
+    let raw_opt = match state.redis.get_raw_checked(key).await {
+        Ok(val) => val,
+        Err(_) if state.config.is_production() => {
+            return Err(AppError::ServiceUnavailable(String::from(
+                "Authentication revocation check unavailable",
+            )));
+        }
+        Err(_) => return Ok(None),
+    };
+
+    let Some(raw) = raw_opt else {
+        return Ok(None);
+    };
+    let Some(parsed) = raw.trim().parse::<i64>().ok() else {
+        return Ok(None);
+    };
     state
         .l1_cache
         .insert(key.to_owned(), Arc::new(parsed.to_string()))
         .await;
-    Some(parsed)
+    Ok(Some(parsed))
 }
 
 async fn resolve_admin_principal(
@@ -414,11 +451,19 @@ async fn resolve_admin_principal(
             steam_id64: claims.steam_id64.clone(),
             permissions: vec![String::from("*")],
             is_system: true,
+            expires_at: None,
         });
     }
 
     let cache_key = format!("admin:effective:{}", claims.sub);
     if let Some(cached) = load_cached_json::<AdminPrincipal>(state, &cache_key).await {
+        if let Some(expires_at) = cached.expires_at
+            && expires_at <= Utc::now()
+        {
+            return Err(AppError::Forbidden(String::from(
+                "Insufficient admin permissions",
+            )));
+        }
         return Ok(cached);
     }
 
@@ -445,7 +490,7 @@ async fn resolve_admin_principal(
     .ok_or_else(|| AppError::Forbidden(String::from("Insufficient admin permissions")))?;
 
     let admin_row = sqlx::query_as::<_, AdminAccessRow>(
-        "SELECT a.id, CAST(a.permissions AS CHAR) AS admin_perms, CAST(g.permissions AS CHAR) AS group_perms, a.expires_at, a.revoked_at FROM igame_admins a LEFT JOIN igame_admin_groups g ON g.id = a.group_id WHERE a.portal_user_id = ? OR a.steam_id64 = ? LIMIT 1",
+        "SELECT a.id, CAST(a.permissions AS CHAR) AS admin_perms, CAST(g.permissions AS CHAR) AS group_perms, a.expires_at, a.revoked_at FROM igame_admins a LEFT JOIN igame_admin_groups g ON g.id = a.group_id WHERE a.portal_user_id = ? OR a.steam_id64 = ? ORDER BY a.revoked_at IS NOT NULL ASC, a.updated_at DESC LIMIT 1",
     )
     .bind(&claims.sub)
     .bind(&steam_profile.steam_id_64)
@@ -477,6 +522,7 @@ async fn resolve_admin_principal(
         steam_id64: Some(steam_profile.steam_id_64),
         permissions,
         is_system: false,
+        expires_at: admin_row.expires_at,
     };
 
     store_cached_json(
@@ -577,6 +623,9 @@ mod tests {
         assert!(match_scope("steam:*", "steam:profile:read"));
         assert!(match_scope("steam.*", "steam.profile.read"));
         assert!(match_scope("steam:profile:*", "steam:profile:read"));
+        assert!(match_scope("cs2.*.read", "cs2.data.read"));
+        assert!(!match_scope("cs2.*.read", "cs2.cache.invalidate"));
+        assert!(!match_scope("cs2.*", "cs2"));
         assert!(!match_scope("steam:avatar:read", "steam:profile:read"));
         assert!(!match_scope("steam:profile:read", "steam:profile"));
     }
