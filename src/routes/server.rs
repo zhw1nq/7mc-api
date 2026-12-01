@@ -3,6 +3,7 @@ use utoipa_axum::routes;
 
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler;
+use crate::features::vipcore::handler as vipcore_handler;
 use crate::infra::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -10,4 +11,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(handler::health_server))
         .routes(routes!(faceit_handler::get_server_faceit_player))
         .routes(routes!(faceit_handler::post_server_faceit_batch_lookup))
+        .routes(routes!(vipcore_handler::get_server_vipcore_models_catalog))
+        .routes(routes!(vipcore_handler::get_server_vipcore_player_models))
 }

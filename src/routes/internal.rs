@@ -6,6 +6,7 @@ use crate::features::discord::handler as discord_handler;
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler as health_handler;
 use crate::features::steam::handler as steam_handler;
+use crate::features::vipcore::handler as vipcore_handler;
 use crate::infra::config::AppConfig;
 use crate::infra::state::AppState;
 use crate::web::rate_limit::apply_ip_rate_limit;
@@ -86,6 +87,15 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         &config.rate_limits.internal.cs2_catalog,
     );
 
+    let vipcore_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(vipcore_handler::get_internal_vipcore_models))
+            .routes(routes!(vipcore_handler::get_internal_vipcore_mvps))
+            .routes(routes!(vipcore_handler::get_internal_vipcore_weapons))
+            .routes(routes!(vipcore_handler::purge_vipcore_cache)),
+        &config.rate_limits.internal.vipcore,
+    );
+
     OpenApiRouter::new()
         .routes(routes!(health_handler::health_internal))
         .merge(basic_steam_routes)
@@ -98,4 +108,5 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         .merge(faceit_routes)
         .merge(faceit_avatar_routes)
         .merge(cs2_catalog_routes)
+        .merge(vipcore_routes)
 }

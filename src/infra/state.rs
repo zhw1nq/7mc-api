@@ -9,6 +9,7 @@ use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
 use crate::features::steam::service::SteamService;
+use crate::features::vipcore::service::VipcoreService;
 use crate::infra::config::AppConfig;
 use crate::infra::redis::RedisStore;
 
@@ -18,15 +19,23 @@ pub struct AppState {
     pub db: MySqlPool,
     pub redis: RedisStore,
     pub http: Client,
+    pub proxy_http: Client,
     pub steam: SteamService,
     pub discord: DiscordService,
     pub faceit: FaceitService,
     pub cs2_catalog: Cs2CatalogService,
+    pub vipcore: VipcoreService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
 impl AppState {
-    pub fn new(config: AppConfig, db: MySqlPool, redis: RedisStore, http: Client) -> Self {
+    pub fn new(
+        config: AppConfig,
+        db: MySqlPool,
+        redis: RedisStore,
+        http: Client,
+        proxy_http: Client,
+    ) -> Self {
         let steam = SteamService::new(
             http.clone(),
             redis.clone(),
@@ -56,6 +65,13 @@ impl AppState {
             config.cache.l1.cs2_item_max_capacity,
             config.cache.l1.app_ttl_secs,
         );
+        let vipcore = VipcoreService::new(
+            http.clone(),
+            db.clone(),
+            redis.clone(),
+            config.vipcore.clone(),
+            config.cache.l1.vipcore_max_capacity,
+        );
         let l1_cache = Cache::builder()
             .max_capacity(config.cache.l1.app_max_capacity.max(1))
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
@@ -66,10 +82,12 @@ impl AppState {
             db,
             redis,
             http,
+            proxy_http,
             steam,
             discord,
             faceit,
             cs2_catalog,
+            vipcore,
             l1_cache,
         }
     }

@@ -21,6 +21,10 @@ TABLE OF CONTENTS
    4.2. Authenticated (Internal - JWT)
    4.3. External API (Public v2 - API Key)
    4.4. Game Server API (Server - Server Key)
+5. CS2 CATALOG SERVICE (INTERNAL ADMIN ONLY)
+6. VIPCORE SERVICE
+   6.1. Game Server API (Server - Server Key)
+   6.2. Internal Admin Data & Cache Purge (Internal - JWT + Admin)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -264,7 +268,7 @@ TABLE OF CONTENTS
 
 [GET /server/faceit/player/{identifier}]
   API Mode    : server
-  Auth Guard  : RequireServerKey (Header `X-API-SERVERKEY` checked against `API_SERVER_KEY`;
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
                 bypassed in non-production when AUTH_DEV_SKIP=true)
   Permission  : None (Server secret)
   Rate Limit  : None
@@ -274,7 +278,7 @@ TABLE OF CONTENTS
 
 [POST /server/faceit/player/batch-lookup]
   API Mode    : server
-  Auth Guard  : RequireServerKey (Header `X-API-SERVERKEY` checked against `API_SERVER_KEY`;
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
                 bypassed in non-production when AUTH_DEV_SKIP=true)
   Permission  : None (Server secret)
   Rate Limit  : None
@@ -335,3 +339,68 @@ TABLE OF CONTENTS
                 `crates`, `keys`, `collectibles`, `agents`, `patches`, `graffiti`, `music-kits`,
                 `base-weapons`, `highlights`, `pets`, `inventory`) plus generic `{category}` route.
                 Streams raw JSON without AST deserialization when `?search=` is omitted.
+
+================================================================================
+6. VIPCORE SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1. VIPCore Game Server API (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/vipcore/models/catalog]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:models`)
+  Description : Full VIP Core player models catalog parsed from CDN `models.jsonc`.
+                Cached without expiration until purged by an admin.
+
+[GET /server/vipcore/models/{identifier}]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Cache       : MariaDB (`igame_vipcore_models`) + Catalog from L1/L2
+  Description : Read-only lookup of a player's equipped CT/T VIP Core models by Steam
+                identifier (`SteamID64`, `SteamID2`, `SteamID3`, `AccountID`, CS2 Friend Code,
+                or profile URL), normalized to `SteamID64`. Returns `data: null` if unset.
+
+--------------------------------------------------------------------------------
+6.2. VIPCore Internal Admin Data & Cache Purge (JWT + Admin)
+--------------------------------------------------------------------------------
+
+[GET /internal/vipcore/data/models]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : vipcore.read
+  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
+  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:models`)
+  Description : VIP Core player models dataset (`models.jsonc`).
+
+[GET /internal/vipcore/data/mvps]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : vipcore.read
+  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
+  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:mvps`)
+  Description : VIP Core MVP audio tracks dataset (`mvps.jsonc`).
+
+[GET /internal/vipcore/data/weapons]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : vipcore.read
+  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
+  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:weapons`)
+  Description : VIP Core weapon skins dataset (`weapons.jsonc`).
+
+[DELETE /internal/vipcore/data/cache]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : vipcore.cache.invalidate
+  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
+  Description : Clears VIP Core L1 Moka caches and deletes persistent Redis `vipcore:*` keys
+                via non-blocking `SCAN`/`DEL`.

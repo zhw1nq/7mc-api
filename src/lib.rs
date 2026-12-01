@@ -81,11 +81,18 @@ async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
     tracing::info!(latency_ms = redis_latency_ms, "Connected to Redis");
 
     let http_client = http::build_client(&config)?;
+    let proxy_http_client = http::build_proxy_client(&config)?;
     let bind_addr = config.bind_addr();
     let app_name = config.app_name.clone();
     let app_env = config.app_env.clone();
     let app_modes = config.mode_labels().join(",");
-    let state = AppState::new(config, pool.clone(), redis.clone(), http_client);
+    let state = AppState::new(
+        config,
+        pool.clone(),
+        redis.clone(),
+        http_client,
+        proxy_http_client,
+    );
     crate::web::dev_skip::warn_if_enabled(&state.config);
     let discord = state.discord.clone();
     if state.config.is_public() || state.config.is_internal() {
