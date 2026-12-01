@@ -35,7 +35,8 @@ Stack: Rust Edition 2024, Axum 0.8, SQLx (MySQL), Fred (Redis), Utoipa, Garde.
 ## Git & Commits
 - Format: `<type>(<scope>): <subject>` (types: `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`).
 - Lowercase imperative subject <= 100 chars, no trailing period, blank line before body, body <= 200 chars/line.
-- Atomic commits by scope, max 10 commits per push.
+- Atomic commits by scope (1 logical endpoint/module/fix per commit, never bundle unrelated changes), max 10 commits per push.
+- Release & tag per feature/fix group rather than bundling many features into a single tag.
 - Local hooks: `git config core.hooksPath .githooks`.
 
 ## commit-now
