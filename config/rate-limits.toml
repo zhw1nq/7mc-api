@@ -77,3 +77,8 @@ burst_size = 200
 enabled = true
 per_second = 20
 burst_size = 60
+
+[internal.vipcore]
+enabled = true
+per_second = 20
+burst_size = 60

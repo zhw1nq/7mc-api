@@ -25,8 +25,12 @@ fn main() {
     println!("cargo:rustc-env=APP_PROD_ENV={prod_env}");
     println!("cargo:rustc-env=APP_DEFAULT_ENV={default_env}");
 
+    emit_all_service_metadata(&manifest);
+}
+
+fn emit_all_service_metadata(manifest: &str) {
     emit_metadata_mappings(
-        &manifest,
+        manifest,
         "steam",
         &[
             ("api_base_url", "STEAM_API_BASE_URL"),
@@ -50,7 +54,7 @@ fn main() {
     );
 
     emit_metadata_mappings(
-        &manifest,
+        manifest,
         "discord",
         &[
             ("api_base_url", "DISCORD_API_BASE_URL"),
@@ -73,7 +77,7 @@ fn main() {
     );
 
     emit_metadata_mappings(
-        &manifest,
+        manifest,
         "faceit",
         &[
             ("api_base_url", "FACEIT_API_BASE_URL"),
@@ -96,7 +100,7 @@ fn main() {
     );
 
     emit_metadata_mappings(
-        &manifest,
+        manifest,
         "cs2",
         &[
             ("local_concurrency", "CS2_LOCAL_CONCURRENCY"),
@@ -107,6 +111,25 @@ fn main() {
             (
                 "circuit_breaker_cooldown_ms",
                 "CS2_CIRCUIT_BREAKER_COOLDOWN_MS",
+            ),
+        ],
+    );
+
+    emit_metadata_mappings(
+        manifest,
+        "vipcore",
+        &[
+            ("local_concurrency", "VIPCORE_LOCAL_CONCURRENCY"),
+            ("request_timeout_ms", "VIPCORE_REQUEST_TIMEOUT_MS"),
+            ("max_retries", "VIPCORE_MAX_RETRIES"),
+            ("retry_base_delay_ms", "VIPCORE_RETRY_BASE_DELAY_MS"),
+            (
+                "circuit_breaker_threshold",
+                "VIPCORE_CIRCUIT_BREAKER_THRESHOLD",
+            ),
+            (
+                "circuit_breaker_cooldown_ms",
+                "VIPCORE_CIRCUIT_BREAKER_COOLDOWN_MS",
             ),
         ],
     );

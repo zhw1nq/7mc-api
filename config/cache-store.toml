@@ -5,9 +5,10 @@ steam_max_capacity = 5000
 discord_max_capacity = 5000
 faceit_max_capacity = 5000
 cs2_item_max_capacity = 5000
+vipcore_max_capacity = 64
 
 [auth]
-api_key_ttl_secs = 300
+api_key_ttl_secs = 60
 admin_access_ttl_secs = 60
 
 [steam]

@@ -34,6 +34,7 @@ pub struct InternalRateLimits {
     pub faceit: RateLimitPolicy,
     pub faceit_avatar: RateLimitPolicy,
     pub cs2_catalog: RateLimitPolicy,
+    pub vipcore: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -71,6 +72,7 @@ impl RateLimitSettings {
             faceit: take_policy(&mut sections, "internal.faceit")?,
             faceit_avatar: take_policy(&mut sections, "internal.faceit_avatar")?,
             cs2_catalog: take_policy(&mut sections, "internal.cs2_catalog")?,
+            vipcore: take_policy(&mut sections, "internal.vipcore")?,
         };
 
         if let Some(unknown) = sections.keys().next() {

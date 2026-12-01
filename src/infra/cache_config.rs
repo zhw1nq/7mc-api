@@ -13,6 +13,7 @@ pub struct L1CacheConfig {
     pub discord_max_capacity: u64,
     pub faceit_max_capacity: u64,
     pub cs2_item_max_capacity: u64,
+    pub vipcore_max_capacity: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -119,6 +120,12 @@ fn take_l1(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<L1
             &mut keys,
             "l1",
             "cs2_item_max_capacity",
+            "cache",
+        )?,
+        vipcore_max_capacity: parse_int_field::<u64, _>(
+            &mut keys,
+            "l1",
+            "vipcore_max_capacity",
             "cache",
         )?,
     };

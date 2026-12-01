@@ -1,3 +1,5 @@
+use std::fmt;
+
 use anyhow::{Context, Result, bail};
 
 use crate::infra::cache_config::CacheSettings;
@@ -256,8 +258,52 @@ impl Cs2Settings {
 }
 
 #[derive(Clone, Debug)]
+pub struct VipcoreSettings {
+    pub cdn_base_url: String,
+    pub local_concurrency: usize,
+    pub request_timeout_ms: u64,
+    pub max_retries: u32,
+    pub retry_base_delay_ms: u64,
+    pub circuit_breaker_threshold: u32,
+    pub circuit_breaker_cooldown_ms: u64,
+}
+
+impl VipcoreSettings {
+    fn from_env(cdn_base_url: String) -> Result<Self> {
+        Ok(Self {
+            cdn_base_url,
+            local_concurrency: usize::try_from(parse_compile_u64(
+                "VIPCORE_LOCAL_CONCURRENCY",
+                env!("VIPCORE_LOCAL_CONCURRENCY"),
+            )?)?,
+            request_timeout_ms: parse_compile_u64(
+                "VIPCORE_REQUEST_TIMEOUT_MS",
+                env!("VIPCORE_REQUEST_TIMEOUT_MS"),
+            )?,
+            max_retries: u32::try_from(parse_compile_u64(
+                "VIPCORE_MAX_RETRIES",
+                env!("VIPCORE_MAX_RETRIES"),
+            )?)?,
+            retry_base_delay_ms: parse_compile_u64(
+                "VIPCORE_RETRY_BASE_DELAY_MS",
+                env!("VIPCORE_RETRY_BASE_DELAY_MS"),
+            )?,
+            circuit_breaker_threshold: u32::try_from(parse_compile_u64(
+                "VIPCORE_CIRCUIT_BREAKER_THRESHOLD",
+                env!("VIPCORE_CIRCUIT_BREAKER_THRESHOLD"),
+            )?)?,
+            circuit_breaker_cooldown_ms: parse_compile_u64(
+                "VIPCORE_CIRCUIT_BREAKER_COOLDOWN_MS",
+                env!("VIPCORE_CIRCUIT_BREAKER_COOLDOWN_MS"),
+            )?,
+        })
+    }
+}
+
+#[derive(Clone)]
 pub struct AppConfig {
     pub app_env: String,
+    pub dev_env: String,
     pub prod_env: String,
     pub app_modes: Vec<AppMode>,
     pub app_host: String,
@@ -287,6 +333,7 @@ pub struct AppConfig {
     pub discord: DiscordSettings,
     pub faceit: FaceitSettings,
     pub cs2: Cs2Settings,
+    pub vipcore: VipcoreSettings,
 }
 
 impl AppConfig {
@@ -326,30 +373,29 @@ impl AppConfig {
         let cs2_api_base_url = require_env("CS2_API_BASE_URL")?;
         let cs2_data_dir = require_env("CS2_DATA_DIR")?;
         let cs2_fallback_language = require_env("CS2_FALLBACK_LANGUAGE")?;
+        let vipcore_cdn_base_url = require_env("VIPCORE_CDN_BASE_URL")?;
 
-        let cors_origins: Vec<String> = cors_raw
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
+        let cors_origins = parse_cors_origins(&cors_raw)?;
 
-        if cors_origins.is_empty() {
-            bail!("CORS_ORIGINS must contain at least one origin");
-        }
-
+        let dev_env = String::from(env!("APP_DEV_ENV"));
         let prod_env = String::from(env!("APP_PROD_ENV"));
-        if app_env == prod_env && auth_dev_skip {
-            bail!("AUTH_DEV_SKIP must be false in production");
+        if app_env != dev_env && auth_dev_skip {
+            bail!("AUTH_DEV_SKIP may only be enabled in {dev_env}");
         }
-        if app_env == prod_env && api_server_key.len() < 16 {
-            bail!("API_SERVER_KEY must be at least 16 characters in production");
+        if !is_valid_language_token(&cs2_fallback_language) {
+            bail!("Invalid CS2_FALLBACK_LANGUAGE format");
         }
-        if app_env == prod_env && cors_origins.iter().any(|origin| origin.contains('*')) {
-            bail!("CORS_ORIGINS must not contain wildcard '*' in production");
-        }
-        if app_env == prod_env && !cs2_api_base_url.starts_with("https://") {
-            bail!("CS2_API_BASE_URL must use https:// in production");
+        if app_env == prod_env {
+            validate_production_config(
+                &app_url,
+                &cors_origins,
+                &database_url,
+                &redis_url,
+                &jwt_access_secret,
+                &api_server_key,
+                &cs2_api_base_url,
+                &vipcore_cdn_base_url,
+            )?;
         }
 
         let steam = SteamSettings::from_build_env(steam_api_key)?;
@@ -361,9 +407,11 @@ impl AppConfig {
         )?;
         let faceit = FaceitSettings::from_build_env(faceit_api_key)?;
         let cs2 = Cs2Settings::from_env(cs2_api_base_url, cs2_data_dir, cs2_fallback_language)?;
+        let vipcore = VipcoreSettings::from_env(vipcore_cdn_base_url)?;
 
         Ok(Self {
             app_env,
+            dev_env,
             prod_env,
             app_modes,
             app_host,
@@ -392,11 +440,16 @@ impl AppConfig {
             discord,
             faceit,
             cs2,
+            vipcore,
         })
     }
 
     pub fn is_production(&self) -> bool {
         self.app_env == self.prod_env
+    }
+
+    pub fn is_development(&self) -> bool {
+        self.app_env == self.dev_env
     }
 
     pub fn is_public(&self) -> bool {
@@ -421,6 +474,89 @@ impl AppConfig {
     pub fn bind_addr(&self) -> String {
         format!("{}:{}", self.app_host, self.app_port)
     }
+}
+
+impl fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppConfig")
+            .field("app_env", &self.app_env)
+            .field("app_modes", &self.app_modes)
+            .field("app_host", &self.app_host)
+            .field("app_port", &self.app_port)
+            .field("app_name", &self.app_name)
+            .field("app_version", &self.app_version)
+            .field("app_url", &self.app_url)
+            .field("cors_origins", &self.cors_origins)
+            .field("database_url", &"[REDACTED]")
+            .field("redis_url", &"[REDACTED]")
+            .field("jwt_access_secret", &"[REDACTED]")
+            .field("api_server_key", &"[REDACTED]")
+            .field("auth_dev_skip", &self.auth_dev_skip)
+            .field("swagger_enabled", &self.swagger_enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_production_config(
+    app_url: &str,
+    cors_origins: &[String],
+    database_url: &str,
+    redis_url: &str,
+    jwt_access_secret: &str,
+    api_server_key: &str,
+    cs2_api_base_url: &str,
+    vipcore_cdn_base_url: &str,
+) -> Result<()> {
+    if contains_placeholder(jwt_access_secret) || jwt_access_secret.len() < 32 {
+        bail!("JWT_ACCESS_SECRET must be at least 32 non-placeholder characters in production");
+    }
+    if contains_placeholder(api_server_key) || api_server_key.len() < 16 {
+        bail!("API_SERVER_KEY must be at least 16 non-placeholder characters in production");
+    }
+    if contains_placeholder(database_url) {
+        bail!("DATABASE_URL must not use placeholder values in production");
+    }
+    if contains_placeholder(redis_url) {
+        bail!("REDIS_URL must not use placeholder values in production");
+    }
+    if contains_placeholder(app_url) || !app_url.starts_with("https://") {
+        bail!("APP_URL must use https:// without placeholder values in production");
+    }
+    if cors_origins
+        .iter()
+        .any(|origin| origin.contains('*') || contains_placeholder(origin))
+    {
+        bail!("CORS_ORIGINS must not contain wildcards or placeholder values in production");
+    }
+    if !cs2_api_base_url.starts_with("https://") {
+        bail!("CS2_API_BASE_URL must use https:// in production");
+    }
+    if !vipcore_cdn_base_url.starts_with("https://") {
+        bail!("VIPCORE_CDN_BASE_URL must use https:// in production");
+    }
+    Ok(())
+}
+
+fn parse_cors_origins(raw: &str) -> Result<Vec<String>> {
+    let origins: Vec<String> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    if origins.is_empty() {
+        bail!("CORS_ORIGINS must contain at least one origin");
+    }
+    Ok(origins)
+}
+
+fn contains_placeholder(value: &str) -> bool {
+    value.to_ascii_lowercase().contains("replace_with_")
+}
+
+fn is_valid_language_token(code: &str) -> bool {
+    (2..=16).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 fn validate_redis_url(url: &str) -> Result<()> {
@@ -477,7 +613,9 @@ fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
 
 fn load_env_files() {
     let target_env = resolve_target_env();
-    let _ = dotenvy::from_filename(".env.local");
+    if target_env != env!("APP_PROD_ENV") {
+        let _ = dotenvy::from_filename(".env.local");
+    }
     let _ = dotenvy::from_filename(format!(".env.{target_env}"));
     let _ = dotenvy::dotenv();
 }
@@ -490,7 +628,7 @@ fn resolve_target_env() -> String {
         }
     }
 
-    for filename in [".env.local", ".env"] {
+    for filename in [".env", ".env.local"] {
         if let Ok(iter) = dotenvy::from_filename_iter(filename) {
             for item in iter.flatten() {
                 if item.0 == "APP_ENV" {
