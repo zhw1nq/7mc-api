@@ -8,6 +8,9 @@ use serde::de::DeserializeOwned;
 
 use crate::infra::config::AppConfig;
 
+#[derive(Clone, Copy, Debug)]
+pub struct RedisUnavailable;
+
 #[derive(Clone)]
 pub struct RedisStore {
     pool: Pool,
@@ -59,15 +62,19 @@ impl RedisStore {
     }
 
     pub async fn get_raw(&self, key: &str) -> Option<String> {
+        self.get_raw_checked(key).await.ok().flatten()
+    }
+
+    pub async fn get_raw_checked(&self, key: &str) -> Result<Option<String>, RedisUnavailable> {
         if !self.pool.is_connected() {
-            return None;
+            return Err(RedisUnavailable);
         }
         let full_key = self.prefixed(key);
         match self.pool.get::<Option<String>, _>(full_key).await {
-            Ok(val) => val,
+            Ok(val) => Ok(val),
             Err(err) => {
                 tracing::warn!(error = %err, key, "Redis read failed");
-                None
+                Err(RedisUnavailable)
             }
         }
     }
@@ -84,6 +91,20 @@ impl RedisStore {
     }
 
     pub async fn set_json<T: Serialize + Sync>(&self, key: &str, value: &T, ttl_secs: i64) {
+        self.write_json(key, value, Some(Expiration::EX(ttl_secs)))
+            .await;
+    }
+
+    pub async fn set_json_persistent<T: Serialize + Sync>(&self, key: &str, value: &T) {
+        self.write_json(key, value, None).await;
+    }
+
+    async fn write_json<T: Serialize + Sync>(
+        &self,
+        key: &str,
+        value: &T,
+        expiration: Option<Expiration>,
+    ) {
         if !self.pool.is_connected() {
             return;
         }
@@ -93,13 +114,7 @@ impl RedisStore {
         let full_key = self.prefixed(key);
         if let Err(err) = self
             .pool
-            .set::<(), _, _>(
-                full_key,
-                payload,
-                Some(Expiration::EX(ttl_secs)),
-                None,
-                false,
-            )
+            .set::<(), _, _>(full_key, payload, expiration, None, false)
             .await
         {
             tracing::warn!(error = %err, key, "Redis write failed");
@@ -111,29 +126,21 @@ impl RedisStore {
             return None;
         }
         let full_key = self.prefixed(key);
-        let _ = self
-            .pool
-            .set::<bool, _, _>(
-                &full_key,
-                0_i64,
-                Some(Expiration::EX(ttl_secs)),
-                Some(SetOptions::NX),
-                false,
-            )
-            .await;
-
-        let count = match self.pool.incr::<u64, _>(&full_key).await {
-            Ok(val) => val,
+        let script = "local v = redis.call('INCR', KEYS[1]); if v == 1 or redis.call('TTL', KEYS[1]) == -1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])); end; return v";
+        let cmd = CustomCommand::new("EVAL", ClusterHash::Random, false);
+        let args = vec![
+            String::from(script),
+            String::from("1"),
+            full_key,
+            ttl_secs.max(1).to_string(),
+        ];
+        match self.pool.custom::<i64, _>(cmd, args).await {
+            Ok(count) => u64::try_from(count.max(0)).ok(),
             Err(err) => {
-                tracing::warn!(error = %err, key, "Redis INCR failed");
-                return None;
+                tracing::warn!(error = %err, key, "Redis atomic INCR failed");
+                None
             }
-        };
-
-        if count == 1 {
-            let _ = self.pool.expire::<bool, _>(&full_key, ttl_secs, None).await;
         }
-        Some(count)
     }
 
     pub async fn decr(&self, key: &str) {
@@ -141,14 +148,11 @@ impl RedisStore {
             return;
         }
         let full_key = self.prefixed(key);
-        match self.pool.decr::<i64, _>(&full_key).await {
-            Ok(val) if val <= 0 => {
-                let _ = self.pool.del::<i64, _>(&full_key).await;
-            }
-            Ok(_) => {}
-            Err(err) => {
-                tracing::warn!(error = %err, key, "Redis DECR failed");
-            }
+        let script = "local v = redis.call('DECR', KEYS[1]); if v <= 0 then redis.call('DEL', KEYS[1]); return 0; end; return v";
+        let cmd = CustomCommand::new("EVAL", ClusterHash::Random, false);
+        let args = vec![String::from(script), String::from("1"), full_key];
+        if let Err(err) = self.pool.custom::<i64, _>(cmd, args).await {
+            tracing::warn!(error = %err, key, "Redis atomic DECR failed");
         }
     }
 
