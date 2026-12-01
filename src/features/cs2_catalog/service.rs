@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use chrono::{SecondsFormat, Utc};
@@ -63,6 +64,7 @@ pub struct Cs2CatalogService {
     item_cache: Cache<String, Arc<Value>>,
     dataset_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     sync_job: Arc<RwLock<Option<Cs2SyncJobStatus>>>,
+    cache_generation: Arc<AtomicU64>,
 }
 
 impl Cs2CatalogService {
@@ -91,6 +93,7 @@ impl Cs2CatalogService {
             item_cache,
             dataset_locks: Arc::new(Mutex::new(HashMap::new())),
             sync_job: Arc::new(RwLock::new(None)),
+            cache_generation: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -176,6 +179,7 @@ impl Cs2CatalogService {
         force_refresh: bool,
         return_bytes: bool,
     ) -> Result<(Option<Vec<u8>>, SyncOutcome), Cs2ServiceError> {
+        let epoch = self.cache_generation.load(Ordering::SeqCst);
         let meta_key = Self::meta_key(language, category);
         let has_file = !force_refresh && self.storage.exists(language, category).await;
 
@@ -240,27 +244,29 @@ impl Cs2CatalogService {
                 etag,
                 last_modified,
             } => {
-                self.storage
-                    .write_atomic(language, category, &bytes)
-                    .await
-                    .map_err(|_| Cs2ServiceError::StorageFailure)?;
-                let meta = Cs2DatasetMeta {
-                    etag,
-                    last_modified,
-                    byte_size: bytes.len(),
-                    synced_at: Self::now_iso(),
-                };
-                self.storage
-                    .write_meta_atomic(language, category, &meta)
-                    .await
-                    .map_err(|_| Cs2ServiceError::StorageFailure)?;
-                self.redis
-                    .set_json(
-                        &meta_key,
-                        &meta,
-                        saturating_ttl_i64(self.cache.meta_ttl_secs),
-                    )
-                    .await;
+                if self.cache_generation.load(Ordering::SeqCst) == epoch {
+                    self.storage
+                        .write_atomic(language, category, &bytes)
+                        .await
+                        .map_err(|_| Cs2ServiceError::StorageFailure)?;
+                    let meta = Cs2DatasetMeta {
+                        etag,
+                        last_modified,
+                        byte_size: bytes.len(),
+                        synced_at: Self::now_iso(),
+                    };
+                    self.storage
+                        .write_meta_atomic(language, category, &meta)
+                        .await
+                        .map_err(|_| Cs2ServiceError::StorageFailure)?;
+                    self.redis
+                        .set_json(
+                            &meta_key,
+                            &meta,
+                            saturating_ttl_i64(self.cache.meta_ttl_secs),
+                        )
+                        .await;
+                }
                 let out = if return_bytes { Some(bytes) } else { None };
                 Ok((out, SyncOutcome::Updated))
             }
@@ -375,15 +381,6 @@ impl Cs2CatalogService {
     }
 
     pub async fn trigger_sync(&self, target_languages: Vec<Cs2Language>) -> Cs2SyncJobStatus {
-        {
-            let guard = self.sync_job.read().await;
-            if let Some(existing) = guard.as_ref()
-                && existing.status == "running"
-            {
-                return existing.clone();
-            }
-        }
-
         let language_codes: Vec<String> = target_languages
             .iter()
             .map(|l| l.as_code().to_owned())
@@ -404,6 +401,11 @@ impl Cs2CatalogService {
 
         {
             let mut guard = self.sync_job.write().await;
+            if let Some(existing) = guard.as_ref()
+                && existing.status == "running"
+            {
+                return existing.clone();
+            }
             *guard = Some(initial_status.clone());
         }
         self.redis
@@ -521,6 +523,7 @@ impl Cs2CatalogService {
     }
 
     pub async fn purge_cache(&self, language: Option<Cs2Language>) -> Cs2PurgeResponse {
+        self.cache_generation.fetch_add(1, Ordering::SeqCst);
         self.item_cache.invalidate_all();
 
         let (meta_pattern, item_pattern, deleted_files) = match language {

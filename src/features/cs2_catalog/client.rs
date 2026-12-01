@@ -8,6 +8,8 @@ use tokio::sync::Semaphore;
 use crate::features::cs2_catalog::catalog::{Cs2Category, Cs2Language};
 use crate::infra::config::Cs2Settings;
 
+const MAX_CS2_DATASET_BYTES: usize = 128 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug)]
 pub enum Cs2UpstreamError {
     NotFound,
@@ -74,11 +76,17 @@ impl Cs2CatalogClient {
     }
 
     fn record_failure(&self) {
+        let now = Self::current_epoch_ms();
+        let until = self.circuit_open_until_ms.load(Ordering::Relaxed);
+        if until > 0 && until <= now {
+            self.circuit_open_until_ms.store(0, Ordering::Relaxed);
+            self.consecutive_failures.store(0, Ordering::Relaxed);
+        }
         let failures = self.consecutive_failures.fetch_add(1, Ordering::Relaxed) + 1;
         if failures >= self.settings.circuit_breaker_threshold {
-            let until =
-                Self::current_epoch_ms().saturating_add(self.settings.circuit_breaker_cooldown_ms);
-            self.circuit_open_until_ms.store(until, Ordering::Relaxed);
+            let next_until = now.saturating_add(self.settings.circuit_breaker_cooldown_ms);
+            self.circuit_open_until_ms
+                .store(next_until, Ordering::Relaxed);
         }
     }
 
@@ -111,10 +119,13 @@ impl Cs2CatalogClient {
             Ok(Some(res)) => Self::decode_response(res).await,
             Ok(None) => {
                 let fallback = self.settings.fallback_language.trim();
-                if fallback.is_empty() || language.as_code() == fallback {
+                let Some(fallback_lang) = Cs2Language::from_code(fallback) else {
+                    return Err(Cs2UpstreamError::NotFound);
+                };
+                if fallback_lang == language {
                     return Err(Cs2UpstreamError::NotFound);
                 }
-                let fallback_url = self.build_dataset_url(fallback, category);
+                let fallback_url = self.build_dataset_url(fallback_lang.as_code(), category);
                 let Some(fallback_res) = self
                     .fetch_url_with_guards(&fallback_url, None, None)
                     .await?
@@ -127,9 +138,15 @@ impl Cs2CatalogClient {
         }
     }
 
-    async fn decode_response(response: Response) -> Result<Cs2FetchResult, Cs2UpstreamError> {
+    async fn decode_response(mut response: Response) -> Result<Cs2FetchResult, Cs2UpstreamError> {
         if response.status() == StatusCode::NOT_MODIFIED {
             return Ok(Cs2FetchResult::NotModified);
+        }
+
+        if let Some(len) = response.content_length()
+            && len > u64::try_from(MAX_CS2_DATASET_BYTES).unwrap_or(u64::MAX)
+        {
+            return Err(Cs2UpstreamError::InvalidPayload);
         }
 
         let etag = response
@@ -143,14 +160,29 @@ impl Cs2CatalogClient {
             .and_then(|v| v.to_str().ok())
             .map(ToOwned::to_owned);
 
-        let bytes = response
-            .bytes()
+        let initial_cap = response
+            .content_length()
+            .and_then(|len| usize::try_from(len).ok())
+            .map_or(0, |len| len.min(MAX_CS2_DATASET_BYTES));
+        let mut bytes = Vec::with_capacity(initial_cap);
+
+        while let Some(chunk) = response
+            .chunk()
             .await
             .map_err(|_| Cs2UpstreamError::Transport)?
-            .to_vec();
+        {
+            if bytes.len().saturating_add(chunk.len()) > MAX_CS2_DATASET_BYTES {
+                return Err(Cs2UpstreamError::InvalidPayload);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
 
         let trimmed = bytes.trim_ascii();
         if !(trimmed.starts_with(b"{") || trimmed.starts_with(b"[")) {
+            return Err(Cs2UpstreamError::InvalidPayload);
+        }
+
+        if serde_json::from_slice::<serde::de::IgnoredAny>(trimmed).is_err() {
             return Err(Cs2UpstreamError::InvalidPayload);
         }
 

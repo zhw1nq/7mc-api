@@ -141,6 +141,9 @@ pub async fn get_cs2_item_by_id(
         .map_err(|err| map_validation_errors(&err))?;
     let language = parse_language(&param.language)?;
     let refresh = parse_refresh_flag(query.refresh.as_deref())?;
+    if refresh {
+        admin.require(&["cs2.data.sync"])?;
+    }
     let item = state
         .cs2_catalog
         .get_item_by_id(language, &param.id, refresh)
@@ -164,7 +167,7 @@ pub async fn get_cs2_skins(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Skins, &query).await
+    serve_category(&admin, &state, &param.language, Cs2Category::Skins, &query).await
 }
 
 #[utoipa::path(
@@ -182,6 +185,7 @@ pub async fn get_cs2_skins_not_grouped(
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
     serve_category(
+        &admin,
         &state,
         &param.language,
         Cs2Category::SkinsNotGrouped,
@@ -204,7 +208,14 @@ pub async fn get_cs2_stickers(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Stickers, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Stickers,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -221,7 +232,14 @@ pub async fn get_cs2_sticker_slabs(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::StickerSlabs, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::StickerSlabs,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -238,7 +256,14 @@ pub async fn get_cs2_keychains(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Keychains, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Keychains,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -255,7 +280,14 @@ pub async fn get_cs2_collections(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Collections, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Collections,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -272,7 +304,7 @@ pub async fn get_cs2_crates(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Crates, &query).await
+    serve_category(&admin, &state, &param.language, Cs2Category::Crates, &query).await
 }
 
 #[utoipa::path(
@@ -289,7 +321,7 @@ pub async fn get_cs2_keys(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Keys, &query).await
+    serve_category(&admin, &state, &param.language, Cs2Category::Keys, &query).await
 }
 
 #[utoipa::path(
@@ -306,7 +338,14 @@ pub async fn get_cs2_collectibles(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Collectibles, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Collectibles,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -323,7 +362,7 @@ pub async fn get_cs2_agents(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Agents, &query).await
+    serve_category(&admin, &state, &param.language, Cs2Category::Agents, &query).await
 }
 
 #[utoipa::path(
@@ -340,7 +379,14 @@ pub async fn get_cs2_patches(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Patches, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Patches,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -357,7 +403,14 @@ pub async fn get_cs2_graffiti(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Graffiti, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Graffiti,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -374,7 +427,14 @@ pub async fn get_cs2_music_kits(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::MusicKits, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::MusicKits,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -391,7 +451,14 @@ pub async fn get_cs2_base_weapons(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::BaseWeapons, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::BaseWeapons,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -408,7 +475,14 @@ pub async fn get_cs2_highlights(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Highlights, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Highlights,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -425,7 +499,7 @@ pub async fn get_cs2_pets(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Pets, &query).await
+    serve_category(&admin, &state, &param.language, Cs2Category::Pets, &query).await
 }
 
 #[utoipa::path(
@@ -442,7 +516,14 @@ pub async fn get_cs2_inventory(
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
-    serve_category(&state, &param.language, Cs2Category::Inventory, &query).await
+    serve_category(
+        &admin,
+        &state,
+        &param.language,
+        Cs2Category::Inventory,
+        &query,
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -466,10 +547,11 @@ pub async fn get_cs2_category(
 ) -> Result<Response, AppError> {
     admin.require(&["cs2.data.read"])?;
     let category = parse_category(&param.category)?;
-    serve_category(&state, &param.language, category, &query).await
+    serve_category(&admin, &state, &param.language, category, &query).await
 }
 
 async fn serve_category(
+    admin: &RequireAdmin,
     state: &AppState,
     raw_language: &str,
     category: Cs2Category,
@@ -480,6 +562,9 @@ async fn serve_category(
         .map_err(|err| map_validation_errors(&err))?;
     let language = parse_language(raw_language)?;
     let refresh = parse_refresh_flag(query.refresh.as_deref())?;
+    if refresh {
+        admin.require(&["cs2.data.sync"])?;
+    }
     let search = query
         .search
         .as_deref()
