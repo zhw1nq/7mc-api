@@ -172,6 +172,23 @@ impl FromRequestParts<AppState> for RequireAdmin {
     }
 }
 
+pub async fn has_admin_permission_if_jwt(
+    state: &AppState,
+    claims: Option<&JwtClaims>,
+    required_permission: &str,
+) -> bool {
+    let Some(claims) = claims else {
+        return true;
+    };
+    if claims.sub == "system" {
+        return true;
+    }
+    match resolve_admin_principal(state, claims).await {
+        Ok(principal) => principal.require(&[required_permission]).is_ok(),
+        Err(_) => false,
+    }
+}
+
 pub struct RequireServerKey;
 
 impl FromRequestParts<AppState> for RequireServerKey {
