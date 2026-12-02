@@ -172,6 +172,18 @@ impl ServersService {
             .collect())
     }
 
+    pub async fn list_catalog_rows(&self) -> Result<Vec<ServerRow>, ServersServiceError> {
+        Ok(repo::find_all_for_game(&self.db).await?)
+    }
+
+    pub async fn find_by_address_and_port(
+        &self,
+        address: &str,
+        port: u16,
+    ) -> Result<Option<ServerRow>, ServersServiceError> {
+        Ok(repo::find_by_address_port(&self.db, address, port).await?)
+    }
+
     pub async fn create(
         &self,
         req: CreateServerRequest,

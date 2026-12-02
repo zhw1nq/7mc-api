@@ -188,6 +188,20 @@ pub async fn find_id_by_address_port(
         .await
 }
 
+pub async fn find_by_address_port(
+    pool: &MySqlPool,
+    address: &str,
+    port: u16,
+) -> Result<Option<ServerRow>, sqlx::Error> {
+    sqlx::query_as::<_, ServerRow>(
+        "SELECT id, name, engine, address, port, region, group_id, visibility, display_order, is_maintenance, created_at, updated_at FROM servers WHERE address = ? AND port = ? LIMIT 1",
+    )
+    .bind(address)
+    .bind(port)
+    .fetch_optional(pool)
+    .await
+}
+
 pub async fn find_id_by_address_port_in_conn(
     conn: &mut MySqlConnection,
     address: &str,
