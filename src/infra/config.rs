@@ -315,6 +315,8 @@ pub struct AppConfig {
     #[allow(dead_code)]
     pub app_url: String,
     pub powered_by: &'static str,
+    pub development: &'static str,
+    pub build: &'static str,
     pub cors_origins: Vec<String>,
     pub database_url: String,
     pub database_max_connections: u32,
@@ -415,12 +417,10 @@ impl AppConfig {
         let api_server_key = require_env("API_SERVER_KEY")?;
         let (cs2_telemetry_key, cs2_telemetry_secondary_key, cs2_telemetry_accept_token) =
             load_cs2_bridge_keys();
-        let rate_limit_config_path = require_env("RATE_LIMIT_CONFIG_PATH")?;
-        let rate_limits = RateLimitSettings::from_file(&rate_limit_config_path)?;
-        let cache_store_config_path = require_env("CACHE_STORE_CONFIG_PATH")?;
-        let cache = CacheSettings::from_file(&cache_store_config_path)?;
-        let http_headers_config_path = require_env("HTTP_HEADERS_CONFIG_PATH")?;
-        let cache_control = CacheControlSettings::from_file(&http_headers_config_path)?;
+        let rate_limits = RateLimitSettings::from_file(&require_env("RATE_LIMIT_CONFIG_PATH")?)?;
+        let cache = CacheSettings::from_file(&require_env("CACHE_STORE_CONFIG_PATH")?)?;
+        let cache_control =
+            CacheControlSettings::from_file(&require_env("HTTP_HEADERS_CONFIG_PATH")?)?;
         let swagger_enabled = parse_required::<bool>("SWAGGER_ENABLED")?;
         let steam_api_key = parse_optional_env("STEAM_API_KEY");
         let faceit_api_key = parse_optional_env("FACEIT_API_KEY");
@@ -470,6 +470,8 @@ impl AppConfig {
             community_name: String::from(env!("APP_COMMUNITY")),
             app_url,
             powered_by: env!("APP_SHORT_NAME"),
+            development: env!("APP_DEVELOPMENT"),
+            build: env!("APP_BUILD"),
             cors_origins,
             database_url,
             database_max_connections,
