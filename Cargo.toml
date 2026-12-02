@@ -1,6 +1,6 @@
 [package]
 name = "_7mc-api"
-version = "0.7.0"
+version = "0.6.0"
 edition = "2024"
 description = "7-Màu Community Backend API"
 authors = ["7-Màu Community"]
@@ -8,7 +8,9 @@ publish = false
 
 [package.metadata.app]
 community = "7-Màu Community"
-short_name = "7-Màu"
+short_name = "zhw1nq"
+development = "vhming.com"
+build = "rust"
 dev_env = "development"
 prod_env = "production"
 
@@ -87,14 +89,12 @@ fred = { version = "10.1", features = ["metrics"] }
 moka = { version = "0.12", features = ["future"] }
 
 garde = { version = "0.23", features = ["full"] }
-axum-valid = { version = "0.25", features = ["garde", "json"] }
 utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-axum = "0.3"
 utoipa-swagger-ui = { version = "10.0", features = ["axum"] }
 utoipa-scalar = { version = "0.4", features = ["axum"] }
 
 jsonwebtoken = "12.0"
-argon2 = "0.6"
 sha2 = "0.11"
 hex = "0.4"
 subtle = "2.6"

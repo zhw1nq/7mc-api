@@ -9,6 +9,8 @@ fn main() {
 
     let community = require_key(&app_meta, "community", "app");
     let short_name = require_key(&app_meta, "short_name", "app");
+    let development = require_key(&app_meta, "development", "app");
+    let build = require_key(&app_meta, "build", "app");
     let dev_env = require_key(&app_meta, "dev_env", "app");
     let prod_env = require_key(&app_meta, "prod_env", "app");
 
@@ -21,6 +23,8 @@ fn main() {
 
     println!("cargo:rustc-env=APP_COMMUNITY={community}");
     println!("cargo:rustc-env=APP_SHORT_NAME={short_name}");
+    println!("cargo:rustc-env=APP_DEVELOPMENT={development}");
+    println!("cargo:rustc-env=APP_BUILD={build}");
     println!("cargo:rustc-env=APP_DEV_ENV={dev_env}");
     println!("cargo:rustc-env=APP_PROD_ENV={prod_env}");
     println!("cargo:rustc-env=APP_DEFAULT_ENV={default_env}");
