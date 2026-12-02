@@ -31,14 +31,11 @@ Chạy chung 1 binary `7mc-api` dưới user **`zhw1nq`** thành 2 PM2 process:
 
 ---
 
-## 3. Đăng ký GitLab Self-Hosted Runners
+## 3. GitLab Self-Hosted Runner (`self-hosted`)
 
-### Runner Verify/Build (có thể cài trên 1 hoặc nhiều máy)
-Đăng ký với executor `shell` (đã cài `rustup`, `cargo`, `clippy`, `rustfmt`), tag **`rust`**.
-- Tự động chạy song song `fmt-check`, `clippy-check`, `unit-tests`, `policy-guard`, `release-check` mỗi lần bạn **push lên `rust-dev`** hoặc **push Tag (`v*`)**.
+Project đã gắn sẵn runner **`self-hosted`** (`QL4LXtZg`, chạy dưới user `zhw1nq` trên máy này với `/home/zhw1nq/.cargo/bin/cargo` và `/usr/bin/pm2`).
 
-### Runner Deploy Production (trên máy chạy VPS prod, dưới user `zhw1nq`)
-Đăng ký `gitlab-runner` chạy service bằng `--user zhw1nq`, executor `shell`, tag **`prod-deploy`** (và có thể thêm tag `rust` nếu dùng chung).
-- Khi bạn **merge hoặc push sang nhánh `production`**, pipeline tự động chạy:
+- Khi bạn **push lên `rust-dev`** hoặc **push Tag (`v*`)**: chạy song song `fmt-check`, `clippy-check`, `unit-tests`, `policy-guard`, `release-check` trên runner tag `self-hosted`.
+- Khi bạn **merge hoặc push sang nhánh `production`**:
   1. `verify` $\rightarrow$ `build-release` (`cargo build --release --locked`)
-  2. `deploy-prod` cài binary `7mc-api` atomic (không dính lỗi `Text file busy`), đồng bộ `config/`, `public/`, `ecosystem.config.cjs`, giữ nguyên `.env.production.*` & `storage/`, reload 2 PM2 process và kiểm tra health port `43382` + `43384`.
+  2. `deploy-prod` cài binary `7mc-api` atomic vào `/mnt/srv/applications-prod/7mc-api/7mc-api`, nạp `.env.production.web` & `.env.production.game` (từ GitLab CI variable `ENV_PRODUCTION_WEB` / `ENV_PRODUCTION_GAME` nếu có, hoặc giữ file có sẵn trên server), đồng bộ `config/`, `public/`, `ecosystem.config.cjs`, reload 2 PM2 process và kiểm tra health port `43382` + `43384`.
