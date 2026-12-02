@@ -1,0 +1,133 @@
+[package]
+name = "_7mc-api"
+version = "0.7.3"
+edition = "2024"
+description = "7-Màu Community Backend API"
+authors = ["7-Màu Community"]
+publish = false
+
+[package.metadata.app]
+community = "7-Màu Community"
+short_name = "zhw1nq"
+development = "vhming.com"
+build = "rust"
+dev_env = "development"
+prod_env = "production"
+
+[package.metadata.steam]
+api_base_url = "https://api.steampowered.com"
+community_base_url = "https://steamcommunity.com"
+default_avatar_hash = "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"
+local_concurrency = "50"
+global_concurrency = "100"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+
+[package.metadata.discord]
+api_base_url = "https://ptb.discord.com/api/v9"
+cdn_base_url = "https://cdn.discordapp.com"
+local_concurrency = "20"
+global_concurrency = "60"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+
+[package.metadata.faceit]
+api_base_url = "https://open.faceit.com/data/v4"
+local_concurrency = "30"
+global_concurrency = "60"
+semaphore_ttl_secs = "30"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+recent_matches_limit = "10"
+
+[package.metadata.cs2]
+local_concurrency = "8"
+request_timeout_ms = "15000"
+max_retries = "2"
+retry_base_delay_ms = "500"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+
+[package.metadata.vipcore]
+local_concurrency = "10"
+request_timeout_ms = "8000"
+max_retries = "2"
+retry_base_delay_ms = "300"
+circuit_breaker_threshold = "10"
+circuit_breaker_cooldown_ms = "15000"
+
+[[bin]]
+name = "7mc-api"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1.54", features = ["full"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower = { version = "0.5", features = ["util", "timeout"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "compression-full", "request-id", "timeout"] }
+tower_governor = "0.8"
+socketioxide = "0.18"
+
+mimalloc = { version = "0.1", default-features = false }
+sonic-rs = "0.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "chrono", "uuid", "json", "migrate", "macros", "derive"] }
+fred = { version = "10.1", features = ["metrics"] }
+moka = { version = "0.12", features = ["future"] }
+
+garde = { version = "0.23", features = ["full"] }
+utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid"] }
+utoipa-axum = "0.3"
+utoipa-swagger-ui = { version = "10.0", features = ["axum"] }
+utoipa-scalar = { version = "0.4", features = ["axum"] }
+
+jsonwebtoken = "12.0"
+sha2 = "0.11"
+hex = "0.4"
+subtle = "2.6"
+rand = "0.10"
+reqwest = { version = "0.13", features = ["json"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+twilight-gateway = "0.18"
+twilight-model = "0.18"
+
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+owo-colors = "4"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.29", features = ["v4", "v7", "serde"] }
+dotenvy = "0.15"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"

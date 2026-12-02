@@ -1,0 +1,13 @@
+/target
+/debug
+/storage
+.env    
+.env.*
+!.env.example
+*.log
+*.jsonl
+.DS_Store
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+rustc-ice-*.txt

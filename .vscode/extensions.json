@@ -1,0 +1,10 @@
+{
+  "recommendations": [
+    "rust-lang.rust-analyzer",
+    "tamasfe.even-better-toml",
+    "fill-labs.dependi",
+    "vadimcn.vscode-lldb",
+    "editorconfig.editorconfig",
+    "vivaxy.vscode-conventional-commits"
+  ]
+}

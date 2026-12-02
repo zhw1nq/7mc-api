@@ -1,0 +1,104 @@
+[media.steam_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 86400
+s_maxage_secs = 0
+stale_while_revalidate_secs = 3600
+
+[media.discord_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 86400
+s_maxage_secs = 0
+stale_while_revalidate_secs = 3600
+
+[media.faceit_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 86400
+s_maxage_secs = 0
+stale_while_revalidate_secs = 3600
+
+[media.player_avatar]
+enabled = true
+visibility = "public"
+max_age_secs = 31536000
+s_maxage_secs = 31536000
+stale_while_revalidate_secs = 86400
+
+[json.basic_steam]
+enabled = true
+visibility = "public"
+max_age_secs = 60
+s_maxage_secs = 300
+stale_while_revalidate_secs = 60
+
+[json.steam]
+enabled = true
+visibility = "private"
+max_age_secs = 60
+s_maxage_secs = 0
+stale_while_revalidate_secs = 30
+
+[json.steam_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 300
+s_maxage_secs = 0
+stale_while_revalidate_secs = 60
+
+[json.basic_discord]
+enabled = true
+visibility = "public"
+max_age_secs = 30
+s_maxage_secs = 60
+stale_while_revalidate_secs = 30
+
+[json.discord]
+enabled = true
+visibility = "private"
+max_age_secs = 30
+s_maxage_secs = 0
+stale_while_revalidate_secs = 30
+
+[json.discord_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 300
+s_maxage_secs = 0
+stale_while_revalidate_secs = 60
+
+[json.basic_faceit]
+enabled = true
+visibility = "public"
+max_age_secs = 60
+s_maxage_secs = 300
+stale_while_revalidate_secs = 60
+
+[json.faceit]
+enabled = true
+visibility = "private"
+max_age_secs = 60
+s_maxage_secs = 0
+stale_while_revalidate_secs = 30
+
+[json.faceit_avatar]
+enabled = true
+visibility = "private"
+max_age_secs = 300
+s_maxage_secs = 0
+stale_while_revalidate_secs = 60
+
+[json.cs2_catalog]
+enabled = true
+visibility = "private"
+max_age_secs = 3600
+s_maxage_secs = 0
+stale_while_revalidate_secs = 300
+
+[json.cs2_admin]
+enabled = false
+visibility = "private"
+max_age_secs = 0
+s_maxage_secs = 0
+stale_while_revalidate_secs = 0

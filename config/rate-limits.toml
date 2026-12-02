@@ -1,0 +1,99 @@
+[public.steam]
+enabled = true
+per_second = 10
+burst_size = 60
+
+[public.steam_avatar]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[public.discord]
+enabled = true
+per_second = 10
+burst_size = 60
+
+[public.discord_avatar]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[public.faceit]
+enabled = true
+per_second = 10
+burst_size = 60
+
+[public.faceit_avatar]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.basic_steam]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.steam]
+enabled = true
+per_second = 15
+burst_size = 45
+
+[internal.steam_avatar]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.basic_discord]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.discord]
+enabled = true
+per_second = 15
+burst_size = 45
+
+[internal.discord_avatar]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.basic_faceit]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.faceit]
+enabled = true
+per_second = 15
+burst_size = 45
+
+[internal.faceit_avatar]
+enabled = true
+per_second = 50
+burst_size = 200
+
+[internal.cs2_catalog]
+enabled = true
+per_second = 20
+burst_size = 60
+
+[internal.vipcore]
+enabled = true
+per_second = 20
+burst_size = 60
+
+[internal.modes]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.servers]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.admin_access]
+enabled = true
+per_second = 20
+burst_size = 60
