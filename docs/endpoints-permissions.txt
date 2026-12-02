@@ -25,6 +25,8 @@ TABLE OF CONTENTS
 6. VIPCORE SERVICE
    6.1. Game Server API (Server - Server Key)
    6.2. Internal Admin Data & Cache Purge (Internal - JWT + Admin)
+7. PUNISHMENTS SERVICE
+   7.1. Game Server API (Server - Server Key)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -404,3 +406,57 @@ TABLE OF CONTENTS
   Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
   Description : Clears VIP Core L1 Moka caches and deletes persistent Redis `vipcore:*` keys
                 via non-blocking `SCAN`/`DEL`.
+
+================================================================================
+7. PUNISHMENTS SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1. Punishments Game Server API (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/punishments/sync]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Preloads all active non-expired bans, mutes, and gags from MariaDB
+                (`igame_punishments`) for in-memory game server caching (`SILENCE` maps to
+                both `mute` and `gag`).
+
+[GET /server/punishments/check]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Checks strictest active punishments (`ban`, `mute`, `gag`) for a player by
+                `?steamId64=` (17-20 digits), including UTC+7 formatted expiry timestamps.
+
+[GET /server/punishments/check-ip]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Checks strictest active IP ban (`target_type = 2`) by `?ip=` (valid IPv4/IPv6).
+
+[POST /server/punishments]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Creates a new punishment record (`BAN`, `MUTE`, `GAG`, `SILENCE`, `KICK`, `WARN`)
+                from a game server (HTTP 201 Created).
+
+[POST /server/punishments/revoke]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Atomically revokes active punishments by `id` (UUID) or `(steamId64, type)`.
+
+================================================================================
