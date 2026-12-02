@@ -1,6 +1,7 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::features::admin_access::handler as admin_access_handler;
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler;
 use crate::features::punishments::handler as punishments_handler;
@@ -19,6 +20,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(punishments_handler::create_punishment))
         .routes(routes!(punishments_handler::revoke_punishment))
         .routes(routes!(servers_handler::list_server_servers))
+        .routes(routes!(admin_access_handler::sync_server_admins))
+        .routes(routes!(admin_access_handler::get_server_admin_groups))
+        .routes(routes!(admin_access_handler::check_server_admin))
         .routes(routes!(vipcore_handler::get_server_vipcore_models_catalog))
         .routes(routes!(vipcore_handler::get_server_vipcore_player_models))
 }
