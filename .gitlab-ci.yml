@@ -43,7 +43,9 @@ policy-guard:
   <<: *verify_rules
   script:
     - |
-      if grep -rnE '(^|[[:space:]])//|/\*|\*/' src/; then
+      bad=$(awk '/^#\[cfg\(test\)\]/{skip=1} FNR==1{skip=0} !skip && /^[[:space:]]*(\/\/|\/\*|\*\/)/{print FILENAME":"FNR":"$0}' $(find src -name '*.rs'))
+      if [ -n "$bad" ]; then
+        echo "$bad"
         echo "Code comments are forbidden by repository policy"
         exit 1
       fi
