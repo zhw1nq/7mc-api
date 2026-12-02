@@ -1,6 +1,7 @@
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::features::admin_access::handler as admin_access_handler;
 use crate::features::cs2_catalog::handler as cs2_handler;
 use crate::features::discord::handler as discord_handler;
 use crate::features::faceit::handler as faceit_handler;
@@ -134,6 +135,22 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         &config.rate_limits.internal.servers,
     );
 
+    let admin_access_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(admin_access_handler::list_admins))
+            .routes(routes!(admin_access_handler::create_admin))
+            .routes(routes!(admin_access_handler::get_admin))
+            .routes(routes!(admin_access_handler::update_admin))
+            .routes(routes!(admin_access_handler::revoke_admin))
+            .routes(routes!(admin_access_handler::get_effective_access))
+            .routes(routes!(admin_access_handler::list_admin_groups))
+            .routes(routes!(admin_access_handler::create_admin_group))
+            .routes(routes!(admin_access_handler::get_admin_group))
+            .routes(routes!(admin_access_handler::update_admin_group))
+            .routes(routes!(admin_access_handler::delete_admin_group)),
+        &config.rate_limits.internal.admin_access,
+    );
+
     OpenApiRouter::new()
         .routes(routes!(health_handler::health_internal))
         .merge(external_lookup_routes(config))
@@ -141,4 +158,5 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         .merge(vipcore_routes)
         .merge(modes_routes)
         .merge(servers_routes)
+        .merge(admin_access_routes)
 }
