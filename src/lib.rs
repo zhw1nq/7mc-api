@@ -24,7 +24,7 @@ pub async fn run() -> Result<()> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let action = parse_cli_action()?;
     let config = AppConfig::from_env()?;
-    logger::init(config.is_production(), &config.app_name);
+    let _log_guard = logger::init(config.is_production(), &config.app_name, &config.logging)?;
 
     let pool = db::connect(&config).await?;
     let latency_ms = db::ping(&pool).await?;
@@ -100,7 +100,7 @@ async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
     }
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let (cs2_bridge_layer, cs2_bridge_io, reaper_handle) = if state.config.is_server() {
+    let (cs2_bridge_layer, cs2_bridge_io, reaper_handle) = if state.config.is_websocket() {
         let (layer, io) = features::cs2_bridge::gateway::build_gateway(state.cs2_bridge.clone());
         let handle =
             features::cs2_bridge::gateway::spawn_reaper(state.cs2_bridge.clone(), shutdown_rx);

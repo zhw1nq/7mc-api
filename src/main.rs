@@ -6,5 +6,5 @@ static GLOBAL: MiMalloc = MiMalloc;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    _7mc_api::run().await
+    Box::pin(_7mc_api::run()).await
 }

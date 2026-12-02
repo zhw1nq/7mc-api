@@ -21,6 +21,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::features::health::handler;
 use crate::infra::state::AppState;
+use crate::web::domain_guard::domain_guard_middleware;
 use crate::web::error::AppError;
 use crate::web::middleware::{RequestMetaConfig, request_context_middleware};
 
@@ -73,6 +74,7 @@ pub fn build_router(state: AppState, cs2_bridge_layer: Option<SocketIoLayer>) ->
         .collect();
 
     let meta_config = RequestMetaConfig::from(state.config.as_ref());
+    let domains = state.config.domains.clone();
     let cs2_bridge = state.cs2_bridge.clone();
 
     let compression = CompressionLayer::new()
@@ -104,7 +106,7 @@ pub fn build_router(state: AppState, cs2_bridge_layer: Option<SocketIoLayer>) ->
         router
     };
 
-    if enable_browser_cors {
+    let router = if enable_browser_cors {
         let cors = CorsLayer::new()
             .allow_origin(AllowOrigin::list(allowed_origins))
             .allow_methods([
@@ -125,7 +127,12 @@ pub fn build_router(state: AppState, cs2_bridge_layer: Option<SocketIoLayer>) ->
         router.layer(cors)
     } else {
         router
-    }
+    };
+
+    router.layer(middleware::from_fn_with_state(
+        domains,
+        domain_guard_middleware,
+    ))
 }
 
 async fn not_found_handler() -> AppError {
