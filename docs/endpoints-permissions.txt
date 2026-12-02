@@ -32,6 +32,9 @@ TABLE OF CONTENTS
 9. SERVERS & RCON SERVICE
    9.1. Internal Portal & Admin API (Internal - JWT / Admin)
    9.2. Game Server API (Server - Server Key)
+10. ADMIN ACCESS SERVICE
+   10.1. Internal Admin & Group Management (Internal - JWT + Admin)
+   10.2. Game Server Admin Sync & Check (Server - Server Key)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -590,3 +593,121 @@ TABLE OF CONTENTS
   Description : Returns all registered game servers (without `rcon_password`) for game server plugins.
 
 ================================================================================
+10. ADMIN ACCESS SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+10.1. Internal Admin & Group Management (Internal - JWT + Admin)
+--------------------------------------------------------------------------------
+
+[GET /internal/admins]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.read
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Paginated list of admins from MariaDB (`igame_admins`) with attached `group`
+                and `?search=` filter (steamId64 or name).
+
+[POST /internal/admins]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Grants admin access to an active linked Steam portal account (HTTP 201 Created)
+                and evicts `admin:effective:{userId}` L1/Redis cache.
+
+[GET /internal/admins/{steamId64}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.read
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Retrieves single admin record and attached group by SteamID64.
+
+[PATCH /internal/admins/{steamId64}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Atomically updates admin fields (`groupId: null` / `expiresAt: null` clear fields;
+                setting `expiresAt` clears `revokedAt`) and evicts `admin:effective:{userId}` cache.
+
+[DELETE /internal/admins/{steamId64}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Soft-revokes an admin (`revoked_at = NOW()`, `revoked_reason = 'revoked'`, HTTP 204 No Content)
+                and immediately evicts `admin:effective:{userId}` cache.
+
+[GET /internal/admins/{steamId64}/effective-access]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.access.read
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Resolves effective permissions/scopes/immunity (`group` if assigned, else `direct`);
+                returns `null` if missing, revoked, or expired.
+
+[GET /internal/admin-groups]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.group.read
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Paginated list of admin groups from MariaDB (`igame_admin_groups`) with `?search=`.
+
+[POST /internal/admin-groups]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.group.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Creates a new admin group (HTTP 201 Created).
+
+[GET /internal/admin-groups/{slug}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.group.read
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Retrieves single admin group by `slug` or `id` UUID.
+
+[PATCH /internal/admin-groups/{slug}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.group.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Atomically updates an admin group and evicts `admin:effective:*` cache for affected admins.
+
+[DELETE /internal/admin-groups/{slug}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : admin.group.manage
+  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
+  Description : Deletes an admin group (HTTP 204 No Content) and evicts `admin:effective:*` cache
+                for affected admins.
+
+--------------------------------------------------------------------------------
+10.2. Game Server Admin Sync & Check (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/admins/sync]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Preloads all active non-expired admins and admin groups for game server cache.
+
+[GET /server/admins/groups]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Lists all admin groups ordered by `immunity DESC, name ASC`.
+
+[GET /server/admins/check]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Checks active admin status by `?steamId64=` (17-20 digits); returns `data: null`
+                if missing, revoked, or expired.
