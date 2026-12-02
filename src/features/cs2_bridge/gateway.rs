@@ -1,5 +1,5 @@
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, Request, State};
@@ -20,6 +20,7 @@ use crate::features::cs2_bridge::dto::{
     parse_identify_payload, parse_server_info_payload, parse_server_score_payload,
 };
 use crate::features::cs2_bridge::service::Cs2BridgeService;
+use crate::web::client_ip::resolve_client_ip;
 use crate::web::error::AppError;
 
 const BRIDGE_WS_PATH: &str = "/ws/cs2";
@@ -363,7 +364,7 @@ fn extract_peer_ip(parts: &Parts) -> IpAddr {
         .extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
-    resolve_effective_ip(connect_ip, &parts.headers)
+    resolve_client_ip(connect_ip, &parts.headers).client_ip
 }
 
 fn extract_peer_ip_from_request(req: &Request) -> IpAddr {
@@ -371,22 +372,7 @@ fn extract_peer_ip_from_request(req: &Request) -> IpAddr {
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
-    resolve_effective_ip(connect_ip, req.headers())
-}
-
-fn resolve_effective_ip(connect_ip: Option<IpAddr>, headers: &HeaderMap) -> IpAddr {
-    if let Some(ip) = connect_ip {
-        if ip.is_loopback()
-            && let Some(real_ip) = headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.trim().parse::<IpAddr>().ok())
-        {
-            return real_ip;
-        }
-        return ip;
-    }
-    IpAddr::V4(Ipv4Addr::LOCALHOST)
+    resolve_client_ip(connect_ip, req.headers()).client_ip
 }
 
 fn has_engineio_sid(query: Option<&str>) -> bool {

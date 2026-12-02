@@ -1,5 +1,7 @@
 pub mod auth;
+pub mod client_ip;
 pub mod dev_skip;
+pub mod domain_guard;
 pub mod error;
 pub mod extractors;
 pub mod middleware;
