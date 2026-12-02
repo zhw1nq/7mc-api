@@ -110,5 +110,5 @@ deploy-prod:
     - pm2 startOrReload ecosystem.config.cjs --update-env
     - pm2 save
     - sleep 2
-    - curl -sf -H "Host: api.vhming.com" http://127.0.0.1:43382/v2/health
-    - curl -sf -H "Host: server.vhming.com" http://127.0.0.1:43384/server/health
+    - 'curl -sf -H "Host: api.vhming.com" http://127.0.0.1:43382/v2/health'
+    - 'curl -sf -H "Host: server.vhming.com" http://127.0.0.1:43384/server/health'
