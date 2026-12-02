@@ -35,6 +35,8 @@ TABLE OF CONTENTS
 10. ADMIN ACCESS SERVICE
    10.1. Internal Admin & Group Management (Internal - JWT + Admin)
    10.2. Game Server Admin Sync & Check (Server - Server Key)
+11. CS2 WEBSOCKET TELEMETRY BRIDGE
+   11.1. Socket.IO Gateway (/ws/cs2 - Telemetry Key / Server Key)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -711,3 +713,38 @@ TABLE OF CONTENTS
   Rate Limit  : None
   Description : Checks active admin status by `?steamId64=` (17-20 digits); returns `data: null`
                 if missing, revoked, or expired.
+
+================================================================================
+11. CS2 WEBSOCKET TELEMETRY BRIDGE
+================================================================================
+
+--------------------------------------------------------------------------------
+11.1. Socket.IO Gateway (/ws/cs2 - 3-Layer Telemetry AND-Gate)
+--------------------------------------------------------------------------------
+
+[WS /ws/cs2]
+  API Mode    : server
+  Protocol    : Socket.IO v4 (Engine.IO HTTP polling + WebSocket upgrade) at `/ws/cs2`
+  Auth Guard  : Strict 3-Layer AND-Gate using constant-time equality (`subtle`):
+                - Layer 1 (HTTP Guard): Header `X-Telemetry-Key` verified against `CS2_TELEMETRY_KEY`
+                  before Engine.IO allocates a session (`?token=` URL query removed)
+                - Layer 2 (Socket.IO CONNECT): `auth.secondaryKey` or Header
+                  `X-Telemetry-Secondary-Key` verified against `CS2_TELEMETRY_SECONDARY_KEY`
+                - Layer 3 (server:identify): Payload field `acceptToken` verified against
+                  `CS2_TELEMETRY_ACCEPT_TOKEN` with immediate 1-shot disconnect on mismatch
+                (omitted secrets bypassed only in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (3 shared telemetry secrets + DB server catalog binding)
+  Rate Limit  : None on valid authenticated server telemetry (`server:info`, `server:score`,
+                `server:catalog`). Distributed L1 Moka + L2 Redis Brute-Force Guard bans IPs via
+                Exponential Backoff (`5m -> 30m -> 24h`) after 5 invalid auth/identify attempts
+                in 15m (3 for repeat offenders; 2 under Global Strict Mode at >= 150 errors in 60s),
+                disconnects after 10 malformed/unidentified packets in 60s, and caps unauthenticated
+                dev-skip Engine.IO handshakes at 60/min per IP.
+  Events In   : `server:catalog`, `server:identify`, `server:info`, `server:score`
+  Events Out  : `server:catalog`, `identified`, `error`
+  Redis Keys  : Unprefixed `bridge:v1:servers:active` (ZSET), `bridge:v1:server:{id}:session`,
+                `bridge:v1:server:{id}:server_info`, `bridge:v1:server:{id}:score` (TTL 20s)
+  Redis Pub   : `bridge:pub:overview`, `bridge:pub:telemetry`, `bridge:pub:score:{id}`
+  Description : Receives live CS2 server identification, map/player telemetry, and live scores;
+                binds each socket to its DB-verified `server.id` to prevent cross-server spoofing,
+                and runs a 5s reaper loop expiring silent servers (>20s) as `server:offline`.
