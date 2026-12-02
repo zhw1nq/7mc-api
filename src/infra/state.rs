@@ -5,6 +5,7 @@ use moka::future::Cache;
 use reqwest::Client;
 use sqlx::MySqlPool;
 
+use crate::features::admin_access::service::AdminAccessService;
 use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
@@ -31,6 +32,7 @@ pub struct AppState {
     pub punishments: PunishmentsService,
     pub modes: ModesService,
     pub servers: ServersService,
+    pub admin_access: AdminAccessService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -85,6 +87,7 @@ impl AppState {
             .max_capacity(config.cache.l1.app_max_capacity.max(1))
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
             .build();
+        let admin_access = AdminAccessService::new(db.clone(), redis.clone(), l1_cache.clone());
 
         Self {
             config: Arc::new(config),
@@ -100,6 +103,7 @@ impl AppState {
             punishments,
             modes,
             servers,
+            admin_access,
             l1_cache,
         }
     }
