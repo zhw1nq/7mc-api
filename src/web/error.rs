@@ -31,6 +31,9 @@ pub enum AppError {
     RouteNotFound(String),
 
     #[error("{0}")]
+    Conflict(String),
+
+    #[error("{0}")]
     TooManyRequests(String),
 
     #[error("{0}")]
@@ -136,6 +139,9 @@ impl AppError {
             }
             Self::RouteNotFound(msg) => {
                 simple_error_details(StatusCode::NOT_FOUND, "ROUTE_NOT_FOUND", msg)
+            }
+            Self::Conflict(msg) => {
+                simple_error_details(StatusCode::CONFLICT, "RESOURCE_CONFLICT", msg)
             }
             Self::TooManyRequests(msg) => {
                 simple_error_details(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS", msg)
