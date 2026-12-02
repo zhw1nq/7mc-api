@@ -35,6 +35,9 @@ pub struct InternalRateLimits {
     pub faceit_avatar: RateLimitPolicy,
     pub cs2_catalog: RateLimitPolicy,
     pub vipcore: RateLimitPolicy,
+    pub modes: RateLimitPolicy,
+    pub servers: RateLimitPolicy,
+    pub admin_access: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -73,6 +76,9 @@ impl RateLimitSettings {
             faceit_avatar: take_policy(&mut sections, "internal.faceit_avatar")?,
             cs2_catalog: take_policy(&mut sections, "internal.cs2_catalog")?,
             vipcore: take_policy(&mut sections, "internal.vipcore")?,
+            modes: take_policy(&mut sections, "internal.modes")?,
+            servers: take_policy(&mut sections, "internal.servers")?,
+            admin_access: take_policy(&mut sections, "internal.admin_access")?,
         };
 
         if let Some(unknown) = sections.keys().next() {
@@ -108,4 +114,15 @@ fn take_policy(
         per_second,
         burst_size,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RateLimitSettings;
+
+    #[test]
+    fn parses_project_rate_limits_toml_without_errors() {
+        let raw = include_str!("../../config/rate-limits.toml");
+        RateLimitSettings::from_toml_str(raw).unwrap();
+    }
 }
