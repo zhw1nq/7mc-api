@@ -11,6 +11,7 @@ pub enum AppMode {
     Public,
     Internal,
     Server,
+    Websocket,
 }
 
 impl AppMode {
@@ -19,6 +20,7 @@ impl AppMode {
             Self::Public => "public",
             Self::Internal => "internal",
             Self::Server => "server",
+            Self::Websocket => "websocket",
         }
     }
 }
@@ -339,6 +341,76 @@ pub struct AppConfig {
     pub faceit: FaceitSettings,
     pub cs2: Cs2Settings,
     pub vipcore: VipcoreSettings,
+    pub logging: LoggingSettings,
+    pub domains: DomainSettings,
+    pub player_fallback_avatar_dir: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct DomainSettings {
+    pub public: Vec<String>,
+    pub internal: Vec<String>,
+    pub server: Vec<String>,
+    pub websocket: Vec<String>,
+}
+
+impl DomainSettings {
+    fn from_env(app_modes: &[AppMode], is_production: bool) -> Result<Self> {
+        Ok(Self {
+            public: parse_mode_domains(
+                "DOMAIN_PUBLIC",
+                app_modes.contains(&AppMode::Public),
+                is_production,
+            )?,
+            internal: parse_mode_domains(
+                "DOMAIN_INTERNAL",
+                app_modes.contains(&AppMode::Internal),
+                is_production,
+            )?,
+            server: parse_mode_domains(
+                "DOMAIN_SERVER",
+                app_modes.contains(&AppMode::Server),
+                is_production,
+            )?,
+            websocket: parse_mode_domains(
+                "DOMAIN_WS",
+                app_modes.contains(&AppMode::Websocket),
+                is_production,
+            )?,
+        })
+    }
+
+    pub fn contains_api_domain(&self, host: &str) -> bool {
+        self.public.iter().any(|d| d == host)
+            || self.internal.iter().any(|d| d == host)
+            || self.server.iter().any(|d| d == host)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct LoggingSettings {
+    pub to_file: bool,
+    pub dir: String,
+    pub http_access: bool,
+    pub retention_days: u16,
+}
+
+impl LoggingSettings {
+    fn from_env() -> Result<Self> {
+        let to_file = parse_required::<bool>("LOG_TO_FILE")?;
+        let dir = require_env("LOG_DIR")?;
+        let http_access = parse_required::<bool>("LOG_HTTP_ACCESS")?;
+        let retention_days = parse_required::<u16>("LOG_RETENTION_DAYS")?;
+        if retention_days == 0 {
+            bail!("LOG_RETENTION_DAYS must be at least 1");
+        }
+        Ok(Self {
+            to_file,
+            dir,
+            http_access,
+            retention_days,
+        })
+    }
 }
 
 fn load_cs2_bridge_keys() -> (Option<String>, Option<String>, Option<String>) {
@@ -404,7 +476,7 @@ impl AppConfig {
         let app_port = parse_required::<u16>("APP_PORT")?;
         let app_name = require_env("APP_NAME")?;
         let app_url = require_env("APP_URL")?;
-        let cors_raw = require_env("CORS_ORIGINS")?;
+        let cors_origins = parse_cors_origins(&require_env("CORS_ORIGINS")?)?;
         let database_url = require_env("DATABASE_URL")?;
         let database_max_connections = parse_required::<u32>("DATABASE_MAX_CONNECTIONS")?;
         let redis_url = require_env("REDIS_URL")?;
@@ -422,18 +494,10 @@ impl AppConfig {
         let cache_control =
             CacheControlSettings::from_file(&require_env("HTTP_HEADERS_CONFIG_PATH")?)?;
         let swagger_enabled = parse_required::<bool>("SWAGGER_ENABLED")?;
-        let steam_api_key = parse_optional_env("STEAM_API_KEY");
-        let faceit_api_key = parse_optional_env("FACEIT_API_KEY");
-        let discord_selfbot_token = parse_optional_env("DISCORD_SELFBOT_TOKEN");
-        let discord_bot_token = parse_optional_env("DISCORD_BOT_TOKEN");
-        let discord_guild_id = parse_optional_env("DISCORD_GUILD_ID");
-        let discord_gateway_enabled = parse_required::<bool>("DISCORD_GATEWAY_ENABLED")?;
         let cs2_api_base_url = require_env("CS2_API_BASE_URL")?;
         let cs2_data_dir = require_env("CS2_DATA_DIR")?;
         let cs2_fallback_language = require_env("CS2_FALLBACK_LANGUAGE")?;
         let vipcore_cdn_base_url = require_env("VIPCORE_CDN_BASE_URL")?;
-
-        let cors_origins = parse_cors_origins(&cors_raw)?;
 
         let dev_env = String::from(env!("APP_DEV_ENV"));
         let prod_env = String::from(env!("APP_PROD_ENV"));
@@ -449,7 +513,7 @@ impl AppConfig {
             &redis_url,
             &jwt_access_secret,
             &api_server_key,
-            app_modes.contains(&AppMode::Server),
+            app_modes.contains(&AppMode::Websocket),
             cs2_telemetry_key.as_deref(),
             cs2_telemetry_secondary_key.as_deref(),
             cs2_telemetry_accept_token.as_deref(),
@@ -458,6 +522,7 @@ impl AppConfig {
         )?;
 
         Ok(Self {
+            domains: DomainSettings::from_env(&app_modes, app_env == prod_env)?,
             app_env,
             dev_env,
             prod_env,
@@ -489,16 +554,18 @@ impl AppConfig {
             cache,
             cache_control,
             swagger_enabled,
-            steam: SteamSettings::from_build_env(steam_api_key)?,
+            steam: SteamSettings::from_build_env(parse_optional_env("STEAM_API_KEY"))?,
             discord: DiscordSettings::from_build_env(
-                discord_selfbot_token,
-                discord_bot_token,
-                discord_guild_id,
-                discord_gateway_enabled,
+                parse_optional_env("DISCORD_SELFBOT_TOKEN"),
+                parse_optional_env("DISCORD_BOT_TOKEN"),
+                parse_optional_env("DISCORD_GUILD_ID"),
+                parse_required::<bool>("DISCORD_GATEWAY_ENABLED")?,
             )?,
-            faceit: FaceitSettings::from_build_env(faceit_api_key)?,
+            faceit: FaceitSettings::from_build_env(parse_optional_env("FACEIT_API_KEY"))?,
             cs2: Cs2Settings::from_env(cs2_api_base_url, cs2_data_dir, cs2_fallback_language)?,
             vipcore: VipcoreSettings::from_env(vipcore_cdn_base_url)?,
+            logging: LoggingSettings::from_env()?,
+            player_fallback_avatar_dir: require_env("PLAYER_FALLBACK_AVATAR_DIR")?,
         })
     }
 
@@ -520,6 +587,10 @@ impl AppConfig {
 
     pub fn is_server(&self) -> bool {
         self.app_modes.contains(&AppMode::Server)
+    }
+
+    pub fn is_websocket(&self) -> bool {
+        self.app_modes.contains(&AppMode::Websocket)
     }
 
     pub fn mode_labels(&self) -> Vec<String> {
@@ -569,6 +640,8 @@ impl fmt::Debug for AppConfig {
             )
             .field("auth_dev_skip", &self.auth_dev_skip)
             .field("swagger_enabled", &self.swagger_enabled)
+            .field("logging", &self.logging)
+            .field("domains", &self.domains)
             .finish_non_exhaustive()
     }
 }
@@ -637,9 +710,96 @@ fn validate_bridge_secret(name: &str, value: Option<&str>, required: bool) -> Re
             }
             Ok(())
         }
-        None if required => bail!("{name} is required in production when server mode is enabled"),
+        None if required => {
+            bail!("{name} is required in production when websocket mode is enabled")
+        }
         None => Ok(()),
     }
+}
+
+pub fn normalize_domain_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty()
+        || trimmed.contains("://")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains('*')
+        || trimmed.contains('@')
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+        || trimmed
+            .bytes()
+            .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+    {
+        return None;
+    }
+
+    let host_only = if let Some(rest) = trimmed.strip_prefix('[') {
+        let (inside, after) = rest.split_once(']')?;
+        if !after.is_empty() && !after.starts_with(':') {
+            return None;
+        }
+        inside
+    } else {
+        match trimmed.split_once(':') {
+            Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => {
+                host
+            }
+            Some(_) => return None,
+            None => trimmed.as_str(),
+        }
+    };
+
+    let clean = host_only.trim_end_matches('.');
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean.to_owned())
+    }
+}
+
+fn parse_mode_domains(var_name: &str, required: bool, is_production: bool) -> Result<Vec<String>> {
+    let Some(raw) = parse_optional_env(var_name) else {
+        if required {
+            bail!("{var_name} is required when its mode is enabled in APP_MODES");
+        }
+        return Ok(Vec::new());
+    };
+
+    parse_domain_list(var_name, &raw, required, is_production)
+}
+
+fn parse_domain_list(
+    var_name: &str,
+    raw: &str,
+    required: bool,
+    is_production: bool,
+) -> Result<Vec<String>> {
+    let mut domains = Vec::new();
+    for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if contains_placeholder(part) {
+            bail!("{var_name} must not use placeholder values");
+        }
+        let Some(host) = normalize_domain_host(part) else {
+            bail!("Invalid domain entry in {var_name}: {part}");
+        };
+        if is_production
+            && (host == "localhost"
+                || host.ends_with(".localhost")
+                || host.parse::<std::net::IpAddr>().is_ok())
+        {
+            bail!("{var_name} must not use localhost or raw IP addresses in production: {part}");
+        }
+        if !domains.contains(&host) {
+            domains.push(host);
+        }
+    }
+
+    if required && domains.is_empty() {
+        bail!("{var_name} must contain at least one domain");
+    }
+
+    Ok(domains)
 }
 
 fn parse_cors_origins(raw: &str) -> Result<Vec<String>> {
@@ -680,6 +840,7 @@ fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
     let mut has_public = false;
     let mut has_internal = false;
     let mut has_server = false;
+    let mut has_websocket = false;
 
     for token in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         match token {
@@ -687,17 +848,21 @@ fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
                 has_public = true;
                 has_internal = true;
                 has_server = true;
+                has_websocket = true;
             }
             "public" => has_public = true,
             "internal" => has_internal = true,
             "server" => has_server = true,
+            "websocket" | "ws" => has_websocket = true,
             other => {
-                bail!("Invalid APP_MODES entry: {other}. Expected public, internal, server, or all")
+                bail!(
+                    "Invalid APP_MODES entry: {other}. Expected public, internal, server, websocket, or all"
+                )
             }
         }
     }
 
-    let mut modes = Vec::with_capacity(3);
+    let mut modes = Vec::with_capacity(4);
     if has_public {
         modes.push(AppMode::Public);
     }
@@ -706,6 +871,9 @@ fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
     }
     if has_server {
         modes.push(AppMode::Server);
+    }
+    if has_websocket {
+        modes.push(AppMode::Websocket);
     }
 
     if modes.is_empty() {
@@ -716,6 +884,14 @@ fn parse_app_modes(raw: &str) -> Result<Vec<AppMode>> {
 }
 
 fn load_env_files() {
+    if let Ok(explicit) = std::env::var("ENV_FILE") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            let _ = dotenvy::from_path(trimmed);
+            return;
+        }
+    }
+
     let target_env = resolve_target_env();
     if target_env != env!("APP_PROD_ENV") {
         let _ = dotenvy::from_filename(".env.local");
@@ -777,4 +953,44 @@ where
 fn parse_compile_u64(key: &str, raw: &str) -> Result<u64> {
     raw.parse::<u64>()
         .map_err(|err| anyhow::anyhow!("Invalid compile metadata {key}: {err}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_app_modes_supports_websocket_and_all() {
+        let modes = parse_app_modes("public,internal,server,websocket").unwrap();
+        assert_eq!(
+            modes,
+            vec![
+                AppMode::Public,
+                AppMode::Internal,
+                AppMode::Server,
+                AppMode::Websocket,
+            ]
+        );
+        assert_eq!(parse_app_modes("ws").unwrap(), vec![AppMode::Websocket]);
+        assert_eq!(parse_app_modes("all").unwrap().len(), 4);
+        assert!(parse_app_modes("unknown").is_err());
+    }
+
+    #[test]
+    fn parse_domain_list_enforces_production_safety_rules() {
+        let dev =
+            parse_domain_list("DOMAIN_PUBLIC", "localhost, 127.0.0.1:41828", true, false).unwrap();
+        assert_eq!(
+            dev,
+            vec![String::from("localhost"), String::from("127.0.0.1")]
+        );
+
+        let prod = parse_domain_list("DOMAIN_WS", "WS.VHMING.COM", true, true).unwrap();
+        assert_eq!(prod, vec![String::from("ws.vhming.com")]);
+
+        assert!(parse_domain_list("DOMAIN_WS", "localhost", true, true).is_err());
+        assert!(parse_domain_list("DOMAIN_WS", "127.0.0.1", true, true).is_err());
+        assert!(parse_domain_list("DOMAIN_WS", "*.vhming.com", true, true).is_err());
+        assert!(parse_domain_list("DOMAIN_WS", "https://ws.vhming.com", true, true).is_err());
+    }
 }
