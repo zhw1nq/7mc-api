@@ -27,6 +27,8 @@ TABLE OF CONTENTS
    6.2. Internal Admin Data & Cache Purge (Internal - JWT + Admin)
 7. PUNISHMENTS SERVICE
    7.1. Game Server API (Server - Server Key)
+8. MODES SERVICE
+   8.1. Internal Portal & Admin API (Internal - JWT / Admin)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -458,5 +460,50 @@ TABLE OF CONTENTS
   Permission  : None (Server secret)
   Rate Limit  : None
   Description : Atomically revokes active punishments by `id` (UUID) or `(steamId64, type)`.
+
+================================================================================
+8. MODES SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+8.1. Modes Internal Portal & Admin API (Internal - JWT / Admin)
+--------------------------------------------------------------------------------
+
+[GET /internal/modes]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user or `system` principal)
+  Rate Limit  : [internal.modes] (30 req/s, burst 100)
+  Description : Lists all server groups / game modes from MariaDB (`server_groups`) ordered by
+                `display_order ASC, created_at ASC`. Supports `?isActive=` and `?search=`.
+
+[GET /internal/modes/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user or `system` principal)
+  Rate Limit  : [internal.modes] (30 req/s, burst 100)
+  Description : Retrieves a single server group / mode by UUID.
+
+[POST /internal/modes]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : modes.manage
+  Rate Limit  : [internal.modes] (30 req/s, burst 100)
+  Description : Creates a new server group / mode (HTTP 201 Created).
+
+[PATCH /internal/modes/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : modes.manage
+  Rate Limit  : [internal.modes] (30 req/s, burst 100)
+  Description : Partially updates a server group / mode by UUID; explicit `null` clears nullable
+                fields (`description`, `shortDescription`, `imageUrl`).
+
+[DELETE /internal/modes/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : modes.manage
+  Rate Limit  : [internal.modes] (30 req/s, burst 100)
+  Description : Deletes a server group / mode by UUID (HTTP 204 No Content).
 
 ================================================================================
