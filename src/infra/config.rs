@@ -325,6 +325,9 @@ pub struct AppConfig {
     pub jwt_issuer: String,
     pub auth_dev_skip: bool,
     pub api_server_key: String,
+    pub cs2_telemetry_key: Option<String>,
+    pub cs2_telemetry_secondary_key: Option<String>,
+    pub cs2_telemetry_accept_token: Option<String>,
     pub rate_limits: RateLimitSettings,
     pub cache: CacheSettings,
     pub cache_control: CacheControlSettings,
@@ -334,6 +337,59 @@ pub struct AppConfig {
     pub faceit: FaceitSettings,
     pub cs2: Cs2Settings,
     pub vipcore: VipcoreSettings,
+}
+
+fn load_cs2_bridge_keys() -> (Option<String>, Option<String>, Option<String>) {
+    (
+        parse_optional_env("CS2_TELEMETRY_KEY"),
+        parse_optional_env("CS2_TELEMETRY_SECONDARY_KEY"),
+        parse_optional_env("CS2_TELEMETRY_ACCEPT_TOKEN"),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_runtime_env(
+    app_env: &str,
+    dev_env: &str,
+    prod_env: &str,
+    auth_dev_skip: bool,
+    cs2_fallback_language: &str,
+    app_url: &str,
+    cors_origins: &[String],
+    database_url: &str,
+    redis_url: &str,
+    jwt_access_secret: &str,
+    api_server_key: &str,
+    server_mode_enabled: bool,
+    cs2_telemetry_key: Option<&str>,
+    cs2_telemetry_secondary_key: Option<&str>,
+    cs2_telemetry_accept_token: Option<&str>,
+    cs2_api_base_url: &str,
+    vipcore_cdn_base_url: &str,
+) -> Result<()> {
+    if app_env != dev_env && auth_dev_skip {
+        bail!("AUTH_DEV_SKIP may only be enabled in {dev_env}");
+    }
+    if !is_valid_language_token(cs2_fallback_language) {
+        bail!("Invalid CS2_FALLBACK_LANGUAGE format");
+    }
+    if app_env == prod_env {
+        validate_production_config(
+            app_url,
+            cors_origins,
+            database_url,
+            redis_url,
+            jwt_access_secret,
+            api_server_key,
+            server_mode_enabled,
+            cs2_telemetry_key,
+            cs2_telemetry_secondary_key,
+            cs2_telemetry_accept_token,
+            cs2_api_base_url,
+            vipcore_cdn_base_url,
+        )?;
+    }
+    Ok(())
 }
 
 impl AppConfig {
@@ -357,6 +413,8 @@ impl AppConfig {
         let jwt_issuer = require_env("JWT_ISSUER")?;
         let auth_dev_skip = parse_required::<bool>("AUTH_DEV_SKIP")?;
         let api_server_key = require_env("API_SERVER_KEY")?;
+        let (cs2_telemetry_key, cs2_telemetry_secondary_key, cs2_telemetry_accept_token) =
+            load_cs2_bridge_keys();
         let rate_limit_config_path = require_env("RATE_LIMIT_CONFIG_PATH")?;
         let rate_limits = RateLimitSettings::from_file(&rate_limit_config_path)?;
         let cache_store_config_path = require_env("CACHE_STORE_CONFIG_PATH")?;
@@ -379,35 +437,25 @@ impl AppConfig {
 
         let dev_env = String::from(env!("APP_DEV_ENV"));
         let prod_env = String::from(env!("APP_PROD_ENV"));
-        if app_env != dev_env && auth_dev_skip {
-            bail!("AUTH_DEV_SKIP may only be enabled in {dev_env}");
-        }
-        if !is_valid_language_token(&cs2_fallback_language) {
-            bail!("Invalid CS2_FALLBACK_LANGUAGE format");
-        }
-        if app_env == prod_env {
-            validate_production_config(
-                &app_url,
-                &cors_origins,
-                &database_url,
-                &redis_url,
-                &jwt_access_secret,
-                &api_server_key,
-                &cs2_api_base_url,
-                &vipcore_cdn_base_url,
-            )?;
-        }
-
-        let steam = SteamSettings::from_build_env(steam_api_key)?;
-        let discord = DiscordSettings::from_build_env(
-            discord_selfbot_token,
-            discord_bot_token,
-            discord_guild_id,
-            discord_gateway_enabled,
+        validate_runtime_env(
+            &app_env,
+            &dev_env,
+            &prod_env,
+            auth_dev_skip,
+            &cs2_fallback_language,
+            &app_url,
+            &cors_origins,
+            &database_url,
+            &redis_url,
+            &jwt_access_secret,
+            &api_server_key,
+            app_modes.contains(&AppMode::Server),
+            cs2_telemetry_key.as_deref(),
+            cs2_telemetry_secondary_key.as_deref(),
+            cs2_telemetry_accept_token.as_deref(),
+            &cs2_api_base_url,
+            &vipcore_cdn_base_url,
         )?;
-        let faceit = FaceitSettings::from_build_env(faceit_api_key)?;
-        let cs2 = Cs2Settings::from_env(cs2_api_base_url, cs2_data_dir, cs2_fallback_language)?;
-        let vipcore = VipcoreSettings::from_env(vipcore_cdn_base_url)?;
 
         Ok(Self {
             app_env,
@@ -432,15 +480,23 @@ impl AppConfig {
             jwt_issuer,
             auth_dev_skip,
             api_server_key,
+            cs2_telemetry_key,
+            cs2_telemetry_secondary_key,
+            cs2_telemetry_accept_token,
             rate_limits,
             cache,
             cache_control,
             swagger_enabled,
-            steam,
-            discord,
-            faceit,
-            cs2,
-            vipcore,
+            steam: SteamSettings::from_build_env(steam_api_key)?,
+            discord: DiscordSettings::from_build_env(
+                discord_selfbot_token,
+                discord_bot_token,
+                discord_guild_id,
+                discord_gateway_enabled,
+            )?,
+            faceit: FaceitSettings::from_build_env(faceit_api_key)?,
+            cs2: Cs2Settings::from_env(cs2_api_base_url, cs2_data_dir, cs2_fallback_language)?,
+            vipcore: VipcoreSettings::from_env(vipcore_cdn_base_url)?,
         })
     }
 
@@ -491,6 +547,24 @@ impl fmt::Debug for AppConfig {
             .field("redis_url", &"[REDACTED]")
             .field("jwt_access_secret", &"[REDACTED]")
             .field("api_server_key", &"[REDACTED]")
+            .field(
+                "cs2_telemetry_key",
+                &self.cs2_telemetry_key.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field(
+                "cs2_telemetry_secondary_key",
+                &self
+                    .cs2_telemetry_secondary_key
+                    .as_ref()
+                    .map(|_| "[REDACTED]"),
+            )
+            .field(
+                "cs2_telemetry_accept_token",
+                &self
+                    .cs2_telemetry_accept_token
+                    .as_ref()
+                    .map(|_| "[REDACTED]"),
+            )
             .field("auth_dev_skip", &self.auth_dev_skip)
             .field("swagger_enabled", &self.swagger_enabled)
             .finish_non_exhaustive()
@@ -505,6 +579,10 @@ fn validate_production_config(
     redis_url: &str,
     jwt_access_secret: &str,
     api_server_key: &str,
+    is_server_mode: bool,
+    cs2_telemetry_key: Option<&str>,
+    cs2_telemetry_secondary_key: Option<&str>,
+    cs2_telemetry_accept_token: Option<&str>,
     cs2_api_base_url: &str,
     vipcore_cdn_base_url: &str,
 ) -> Result<()> {
@@ -514,6 +592,17 @@ fn validate_production_config(
     if contains_placeholder(api_server_key) || api_server_key.len() < 16 {
         bail!("API_SERVER_KEY must be at least 16 non-placeholder characters in production");
     }
+    validate_bridge_secret("CS2_TELEMETRY_KEY", cs2_telemetry_key, is_server_mode)?;
+    validate_bridge_secret(
+        "CS2_TELEMETRY_SECONDARY_KEY",
+        cs2_telemetry_secondary_key,
+        is_server_mode,
+    )?;
+    validate_bridge_secret(
+        "CS2_TELEMETRY_ACCEPT_TOKEN",
+        cs2_telemetry_accept_token,
+        is_server_mode,
+    )?;
     if contains_placeholder(database_url) {
         bail!("DATABASE_URL must not use placeholder values in production");
     }
@@ -536,6 +625,19 @@ fn validate_production_config(
         bail!("VIPCORE_CDN_BASE_URL must use https:// in production");
     }
     Ok(())
+}
+
+fn validate_bridge_secret(name: &str, value: Option<&str>, required: bool) -> Result<()> {
+    match value {
+        Some(secret) => {
+            if contains_placeholder(secret) || secret.len() < 24 {
+                bail!("{name} must be at least 24 non-placeholder characters in production");
+            }
+            Ok(())
+        }
+        None if required => bail!("{name} is required in production when server mode is enabled"),
+        None => Ok(()),
+    }
 }
 
 fn parse_cors_origins(raw: &str) -> Result<Vec<String>> {
