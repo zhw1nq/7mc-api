@@ -6,6 +6,7 @@ discord_max_capacity = 5000
 faceit_max_capacity = 5000
 cs2_item_max_capacity = 5000
 vipcore_max_capacity = 64
+player_avatar_max_capacity = 2000
 
 [auth]
 api_key_ttl_secs = 60
@@ -31,3 +32,6 @@ basic_ttl_secs = 300
 item_ttl_secs = 604800
 meta_ttl_secs = 604800
 sync_state_ttl_secs = 3600
+
+[player_sync]
+avatar_ttl_secs = 3600

@@ -14,6 +14,7 @@ pub struct L1CacheConfig {
     pub faceit_max_capacity: u64,
     pub cs2_item_max_capacity: u64,
     pub vipcore_max_capacity: u64,
+    pub player_avatar_max_capacity: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +53,11 @@ pub struct Cs2CacheConfig {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct PlayerSyncCacheConfig {
+    pub avatar_ttl_secs: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct CacheSettings {
     pub l1: L1CacheConfig,
     pub auth: AuthCacheConfig,
@@ -59,6 +65,7 @@ pub struct CacheSettings {
     pub discord: DiscordCacheConfig,
     pub faceit: FaceitCacheConfig,
     pub cs2: Cs2CacheConfig,
+    pub player_sync: PlayerSyncCacheConfig,
 }
 
 impl CacheSettings {
@@ -77,6 +84,7 @@ impl CacheSettings {
         let discord = take_discord(&mut sections)?;
         let faceit = take_faceit(&mut sections)?;
         let cs2 = take_cs2(&mut sections)?;
+        let player_sync = take_player_sync(&mut sections)?;
 
         if let Some(unknown) = sections.keys().next() {
             bail!("Unknown cache config section: [{unknown}]");
@@ -89,6 +97,7 @@ impl CacheSettings {
             discord,
             faceit,
             cs2,
+            player_sync,
         })
     }
 }
@@ -126,6 +135,12 @@ fn take_l1(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<L1
             &mut keys,
             "l1",
             "vipcore_max_capacity",
+            "cache",
+        )?,
+        player_avatar_max_capacity: parse_int_field::<u64, _>(
+            &mut keys,
+            "l1",
+            "player_avatar_max_capacity",
             "cache",
         )?,
     };
@@ -229,6 +244,22 @@ fn take_cs2(sections: &mut HashMap<String, HashMap<String, String>>) -> Result<C
         )?,
     };
     ensure_no_unknown_keys(&keys, "cs2")?;
+    Ok(cfg)
+}
+
+fn take_player_sync(
+    sections: &mut HashMap<String, HashMap<String, String>>,
+) -> Result<PlayerSyncCacheConfig> {
+    let mut keys = take_section(sections, "player_sync")?;
+    let cfg = PlayerSyncCacheConfig {
+        avatar_ttl_secs: parse_int_field::<u64, _>(
+            &mut keys,
+            "player_sync",
+            "avatar_ttl_secs",
+            "cache",
+        )?,
+    };
+    ensure_no_unknown_keys(&keys, "player_sync")?;
     Ok(cfg)
 }
 

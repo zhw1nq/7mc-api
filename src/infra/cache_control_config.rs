@@ -60,6 +60,7 @@ pub struct MediaCacheControl {
     pub steam_avatar: CacheControlPolicy,
     pub discord_avatar: CacheControlPolicy,
     pub faceit_avatar: CacheControlPolicy,
+    pub player_avatar: CacheControlPolicy,
 }
 
 #[derive(Clone, Debug)]
@@ -97,6 +98,7 @@ impl CacheControlSettings {
             steam_avatar: take_policy(&mut sections, "media.steam_avatar")?,
             discord_avatar: take_policy(&mut sections, "media.discord_avatar")?,
             faceit_avatar: take_policy(&mut sections, "media.faceit_avatar")?,
+            player_avatar: take_policy(&mut sections, "media.player_avatar")?,
         };
         let json = JsonCacheControl {
             basic_steam: take_policy(&mut sections, "json.basic_steam")?,
