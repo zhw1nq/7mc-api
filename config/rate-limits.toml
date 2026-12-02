@@ -82,3 +82,18 @@ burst_size = 60
 enabled = true
 per_second = 20
 burst_size = 60
+
+[internal.modes]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.servers]
+enabled = true
+per_second = 30
+burst_size = 100
+
+[internal.admin_access]
+enabled = true
+per_second = 20
+burst_size = 60
