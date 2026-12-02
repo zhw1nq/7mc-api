@@ -16,6 +16,8 @@ use crate::web::response::ResponseInfo;
 pub struct RequestMetaConfig {
     pub is_production: bool,
     pub powered_by: &'static str,
+    pub development: &'static str,
+    pub build: &'static str,
 }
 
 impl From<&AppConfig> for RequestMetaConfig {
@@ -23,6 +25,8 @@ impl From<&AppConfig> for RequestMetaConfig {
         Self {
             is_production: config.is_production(),
             powered_by: config.powered_by,
+            development: config.development,
+            build: config.build,
         }
     }
 }
@@ -164,6 +168,8 @@ pub fn current_response_info() -> Option<ResponseInfo> {
             timestamp: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             response_time: format_elapsed(ctx.started_at),
             powered_by: ctx.meta.powered_by,
+            development: ctx.meta.development,
+            build: ctx.meta.build,
         })
         .ok()
 }

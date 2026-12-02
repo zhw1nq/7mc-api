@@ -14,6 +14,8 @@ pub struct ResponseInfo {
     pub timestamp: String,
     pub response_time: String,
     pub powered_by: &'static str,
+    pub development: &'static str,
+    pub build: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
