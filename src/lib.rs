@@ -98,7 +98,18 @@ async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
     if state.config.is_public() || state.config.is_internal() {
         discord.start_gateway().await;
     }
-    let app = routes::build_router(state);
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let (cs2_bridge_layer, cs2_bridge_io, reaper_handle) = if state.config.is_server() {
+        let (layer, io) = features::cs2_bridge::gateway::build_gateway(state.cs2_bridge.clone());
+        let handle =
+            features::cs2_bridge::gateway::spawn_reaper(state.cs2_bridge.clone(), shutdown_rx);
+        (Some(layer), Some(io), Some(handle))
+    } else {
+        (None, None, None)
+    };
+
+    let app = routes::build_router(state, cs2_bridge_layer);
 
     let listener = bind_listener(&bind_addr).await?;
     tracing::info!(
@@ -116,6 +127,13 @@ async fn run_server(config: AppConfig, pool: sqlx::MySqlPool) -> Result<()> {
     .with_graceful_shutdown(shutdown_signal())
     .await?;
 
+    let _ = shutdown_tx.send(true);
+    if let Some(handle) = reaper_handle {
+        let _ = handle.await;
+    }
+    if let Some(io) = cs2_bridge_io {
+        io.close().await;
+    }
     discord.stop_gateway().await;
     redis.close().await;
     pool.close().await;

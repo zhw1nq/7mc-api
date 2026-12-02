@@ -6,6 +6,7 @@ use reqwest::Client;
 use sqlx::MySqlPool;
 
 use crate::features::admin_access::service::AdminAccessService;
+use crate::features::cs2_bridge::service::{Cs2BridgeSecrets, Cs2BridgeService};
 use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
@@ -33,6 +34,7 @@ pub struct AppState {
     pub modes: ModesService,
     pub servers: ServersService,
     pub admin_access: AdminAccessService,
+    pub cs2_bridge: Cs2BridgeService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -88,6 +90,17 @@ impl AppState {
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
             .build();
         let admin_access = AdminAccessService::new(db.clone(), redis.clone(), l1_cache.clone());
+        let cs2_bridge = Cs2BridgeService::new(
+            servers.clone(),
+            redis.clone(),
+            Cs2BridgeSecrets {
+                primary_key: config.cs2_telemetry_key.clone(),
+                secondary_key: config.cs2_telemetry_secondary_key.clone(),
+                accept_token: config.cs2_telemetry_accept_token.clone(),
+            },
+            config.auth_dev_skip,
+            config.is_production(),
+        );
 
         Self {
             config: Arc::new(config),
@@ -104,6 +117,7 @@ impl AppState {
             modes,
             servers,
             admin_access,
+            cs2_bridge,
             l1_cache,
         }
     }

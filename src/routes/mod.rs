@@ -8,6 +8,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware;
+use socketioxide::layer::SocketIoLayer;
 use tower_http::compression::predicate::{DefaultPredicate, Predicate, SizeAbove};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -36,7 +37,7 @@ use crate::web::middleware::{RequestMetaConfig, request_context_middleware};
 )]
 struct ApiDoc;
 
-pub fn build_router(state: AppState) -> Router {
+pub fn build_router(state: AppState, cs2_bridge_layer: Option<SocketIoLayer>) -> Router {
     let mut api_builder =
         OpenApiRouter::with_openapi(ApiDoc::openapi()).routes(routes!(handler::root));
 
@@ -72,6 +73,7 @@ pub fn build_router(state: AppState) -> Router {
         .collect();
 
     let meta_config = RequestMetaConfig::from(state.config.as_ref());
+    let cs2_bridge = state.cs2_bridge.clone();
 
     let compression = CompressionLayer::new()
         .quality(CompressionLevel::Fastest)
@@ -90,6 +92,17 @@ pub fn build_router(state: AppState) -> Router {
             request_context_middleware,
         ))
         .layer(compression);
+
+    let router = if let Some(bridge_layer) = cs2_bridge_layer {
+        router
+            .layer(bridge_layer)
+            .layer(middleware::from_fn_with_state(
+                cs2_bridge,
+                crate::features::cs2_bridge::gateway::http_guard_middleware,
+            ))
+    } else {
+        router
+    };
 
     if enable_browser_cors {
         let cors = CorsLayer::new()
