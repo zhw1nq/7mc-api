@@ -29,6 +29,9 @@ TABLE OF CONTENTS
    7.1. Game Server API (Server - Server Key)
 8. MODES SERVICE
    8.1. Internal Portal & Admin API (Internal - JWT / Admin)
+9. SERVERS & RCON SERVICE
+   9.1. Internal Portal & Admin API (Internal - JWT / Admin)
+   9.2. Game Server API (Server - Server Key)
 
 ================================================================================
 1. SYSTEM & HEALTH ENDPOINTS
@@ -505,5 +508,85 @@ TABLE OF CONTENTS
   Permission  : modes.manage
   Rate Limit  : [internal.modes] (30 req/s, burst 100)
   Description : Deletes a server group / mode by UUID (HTTP 204 No Content).
+
+================================================================================
+9. SERVERS & RCON SERVICE
+================================================================================
+
+--------------------------------------------------------------------------------
+9.1. Servers Internal Portal & Admin API (Internal - JWT / Admin)
+--------------------------------------------------------------------------------
+
+[GET /internal/servers]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None for `public` servers; `servers.read` (or `system`) required to view `hidden`/`unlisted` servers
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Paginated list of game servers from MariaDB (`servers` + `server_groups`),
+                supporting `?page=`, `?limit=`, `?groupId=`, `?region=`, `?visibility=`,
+                `?isMaintenance=`, and `?search=`. Never exposes `rcon_password`.
+
+[GET /internal/servers/by-group/{slugOrId}]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None (Any authenticated portal user or `system` principal)
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Lists `public` servers assigned to a mode by `server_groups.slug` or `group_id`.
+
+[GET /internal/servers/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : None for non-hidden servers; `servers.read` (or `system`) required for `hidden` servers
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Retrieves server details by UUID (never exposes `rcon_password`).
+
+[POST /internal/servers]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : servers.manage
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Creates a new server entry in MariaDB (HTTP 201 Created).
+
+[PATCH /internal/servers/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : servers.manage
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Partially updates server details; explicit `null` clears nullable fields
+                (`region`, `groupId`, `rconPassword`).
+
+[DELETE /internal/servers/{id}]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : servers.manage
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Deletes a server by UUID (HTTP 204 No Content).
+
+[PATCH /internal/servers/{id}/maintenance]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : servers.manage
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Atomically toggles server maintenance mode (`is_maintenance = NOT is_maintenance`).
+
+[POST /internal/servers/{id}/rcon]
+  API Mode    : internal
+  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
+  Permission  : servers.rcon
+  Rate Limit  : [internal.servers] (30 req/s, burst 100)
+  Description : Executes a single-line Source/Source2 RCON command over TCP with SSRF IP
+                filtering, strict packet framing bounds, and 5s timeout.
+
+--------------------------------------------------------------------------------
+9.2. Servers Game Server API (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/servers]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Returns all registered game servers (without `rcon_password`) for game server plugins.
 
 ================================================================================
