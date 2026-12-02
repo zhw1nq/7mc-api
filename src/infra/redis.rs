@@ -95,6 +95,26 @@ impl RedisStore {
             .await;
     }
 
+    pub async fn set_raw(&self, key: &str, value: &str, ttl_secs: i64) {
+        if !self.pool.is_connected() {
+            return;
+        }
+        let full_key = self.prefixed(key);
+        if let Err(err) = self
+            .pool
+            .set::<(), _, _>(
+                full_key,
+                value,
+                Some(Expiration::EX(ttl_secs.max(1))),
+                None,
+                false,
+            )
+            .await
+        {
+            tracing::warn!(error = %err, key, "Redis raw write failed");
+        }
+    }
+
     pub async fn set_json_persistent<T: Serialize + Sync>(&self, key: &str, value: &T) {
         self.write_json(key, value, None).await;
     }
@@ -218,5 +238,119 @@ impl RedisStore {
             }
         }
         deleted
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    pub async fn write_unprefixed_and_publish(
+        &self,
+        sets: &[(&str, &str, i64)],
+        zadd_pair: (&str, i64, &str),
+        publishes: &[(&str, &str)],
+    ) -> Result<(), RedisUnavailable> {
+        if !self.pool.is_connected() {
+            return Err(RedisUnavailable);
+        }
+
+        let pipe = self.pool.next().pipeline();
+        for &(key, value, ttl_secs) in sets {
+            if let Err(err) = pipe
+                .set::<(), _, _>(key, value, Some(Expiration::EX(ttl_secs)), None, false)
+                .await
+            {
+                tracing::warn!(error = %err, key, "Redis pipeline SET queue failed");
+                return Err(RedisUnavailable);
+            }
+        }
+
+        let (zset_key, score_ms, member) = zadd_pair;
+        if let Err(err) = pipe
+            .zadd::<(), _, _>(
+                zset_key,
+                None,
+                None,
+                false,
+                false,
+                (score_ms as f64, member),
+            )
+            .await
+        {
+            tracing::warn!(error = %err, key = zset_key, "Redis pipeline ZADD queue failed");
+            return Err(RedisUnavailable);
+        }
+
+        for &(channel, payload) in publishes {
+            if let Err(err) = pipe.publish::<(), _, _>(channel, payload).await {
+                tracing::warn!(error = %err, channel, "Redis pipeline PUBLISH queue failed");
+                return Err(RedisUnavailable);
+            }
+        }
+
+        for result in pipe.try_all::<Value>().await {
+            if let Err(err) = result {
+                tracing::warn!(error = %err, "Redis bridge pipeline execution failed");
+                return Err(RedisUnavailable);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn reap_unprefixed_zset_and_keys(
+        &self,
+        zset_key: &str,
+        cutoff_ms: i64,
+        key_prefix: &str,
+        key_suffixes: &[&str],
+    ) -> Result<Vec<String>, RedisUnavailable> {
+        if !self.pool.is_connected() {
+            return Err(RedisUnavailable);
+        }
+
+        let script = "local dead = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1]); if #dead > 0 then redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1]); for _, sid in ipairs(dead) do for i = 3, #ARGV do redis.call('DEL', ARGV[2] .. sid .. ARGV[i]); end; end; end; return dead";
+        let cmd = CustomCommand::new("EVAL", ClusterHash::Random, false);
+        let mut args = Vec::with_capacity(4 + key_suffixes.len());
+        args.push(String::from(script));
+        args.push(String::from("1"));
+        args.push(zset_key.to_owned());
+        args.push(cutoff_ms.to_string());
+        args.push(key_prefix.to_owned());
+        for suffix in key_suffixes {
+            args.push((*suffix).to_owned());
+        }
+
+        match self.pool.custom::<Vec<String>, _>(cmd, args).await {
+            Ok(dead_ids) => Ok(dead_ids),
+            Err(err) => {
+                tracing::warn!(error = %err, zset_key, "Redis bridge reap EVAL failed");
+                Err(RedisUnavailable)
+            }
+        }
+    }
+
+    pub async fn publish_batch(&self, messages: &[(&str, &str)]) -> Result<(), RedisUnavailable> {
+        if !self.pool.is_connected() || messages.is_empty() {
+            return if messages.is_empty() {
+                Ok(())
+            } else {
+                Err(RedisUnavailable)
+            };
+        }
+
+        let pipe = self.pool.next().pipeline();
+        for &(channel, payload) in messages {
+            if let Err(err) = pipe.publish::<(), _, _>(channel, payload).await {
+                tracing::warn!(error = %err, channel, "Redis pipeline PUBLISH queue failed");
+                return Err(RedisUnavailable);
+            }
+        }
+
+        for result in pipe.try_all::<Value>().await {
+            if let Err(err) = result {
+                tracing::warn!(error = %err, "Redis publish batch failed");
+                return Err(RedisUnavailable);
+            }
+        }
+
+        Ok(())
     }
 }
