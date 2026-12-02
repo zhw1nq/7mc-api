@@ -75,6 +75,16 @@ impl ApiJson<EmptyData> {
             cache_control: None,
         }
     }
+
+    pub fn no_content() -> Self {
+        Self {
+            status: StatusCode::NO_CONTENT,
+            message: String::new(),
+            data: None,
+            meta: None,
+            cache_control: None,
+        }
+    }
 }
 
 impl<T> ApiJson<T> {
@@ -96,6 +106,12 @@ impl<T> ApiJson<T> {
             meta: None,
             cache_control: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_meta(mut self, meta: PaginationMeta) -> Self {
+        self.meta = Some(meta);
+        self
     }
 
     #[must_use]
@@ -134,6 +150,10 @@ where
     T: Serialize,
 {
     fn into_response(self) -> Response {
+        if self.status == StatusCode::NO_CONTENT {
+            return StatusCode::NO_CONTENT.into_response();
+        }
+
         let envelope = ApiResponse {
             success: self.status.is_success(),
             status_code: self.status.as_u16(),
