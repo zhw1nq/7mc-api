@@ -1,0 +1,105 @@
+stages:
+  - verify
+  - build
+  - deploy
+
+variables:
+  CARGO_TERM_COLOR: always
+  DEPLOY_DIR: /mnt/srv/applications-prod/7mc-api
+
+.verify_rules: &verify_rules
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "rust-dev"
+    - if: $CI_COMMIT_BRANCH == "production"
+
+fmt-check:
+  stage: verify
+  tags:
+    - rust
+  <<: *verify_rules
+  script:
+    - cargo fmt --check
+
+clippy-check:
+  stage: verify
+  tags:
+    - rust
+  <<: *verify_rules
+  script:
+    - cargo clippy --all-targets -- -D warnings
+
+unit-tests:
+  stage: verify
+  tags:
+    - rust
+  <<: *verify_rules
+  script:
+    - cargo test --locked
+
+policy-guard:
+  stage: verify
+  tags:
+    - rust
+  <<: *verify_rules
+  script:
+    - |
+      if grep -rnE '(^|[[:space:]])//|/\*|\*/' src/; then
+        echo "Code comments are forbidden by repository policy"
+        exit 1
+      fi
+    - |
+      if grep -rn '\.unwrap_or' src/infra/config.rs src/web/domain_guard.rs src/features/player_sync/; then
+        echo "Hardcoded fallback operators are forbidden"
+        exit 1
+      fi
+
+release-check:
+  stage: verify
+  tags:
+    - rust
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "rust-dev"
+  script:
+    - cargo check --release --locked
+
+build-release:
+  stage: build
+  tags:
+    - rust
+  rules:
+    - if: $CI_COMMIT_BRANCH == "production"
+  script:
+    - cargo build --release --locked
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - target/release/7mc-api
+      - config/
+      - public/
+      - ecosystem.config.cjs
+
+deploy-prod:
+  stage: deploy
+  tags:
+    - prod-deploy
+  needs:
+    - build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == "production"
+  script:
+    - test -f "$DEPLOY_DIR/.env.production.web"
+    - test -f "$DEPLOY_DIR/.env.production.game"
+    - mkdir -p "$DEPLOY_DIR/config" "$DEPLOY_DIR/public" "$DEPLOY_DIR/storage/cs2-data" "$DEPLOY_DIR/storage/logs/web" "$DEPLOY_DIR/storage/logs/game"
+    - cp -f config/*.toml "$DEPLOY_DIR/config/"
+    - if ls public/*.png >/dev/null 2>&1; then cp -f public/*.png "$DEPLOY_DIR/public/"; fi
+    - cp -f ecosystem.config.cjs "$DEPLOY_DIR/ecosystem.config.cjs"
+    - install -m 755 target/release/7mc-api "$DEPLOY_DIR/7mc-api.next"
+    - mv -f "$DEPLOY_DIR/7mc-api.next" "$DEPLOY_DIR/7mc-api"
+    - cd "$DEPLOY_DIR"
+    - pm2 startOrReload ecosystem.config.cjs --update-env
+    - pm2 save
+    - sleep 2
+    - curl -sf -H "Host: api.vhming.com" http://127.0.0.1:43382/v2/health
+    - curl -sf -H "Host: server.vhming.com" http://127.0.0.1:43384/server/health
