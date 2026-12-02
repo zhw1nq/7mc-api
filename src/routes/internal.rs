@@ -13,7 +13,7 @@ use crate::infra::config::AppConfig;
 use crate::infra::state::AppState;
 use crate::web::rate_limit::apply_ip_rate_limit;
 
-pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
+fn external_lookup_routes(config: &AppConfig) -> OpenApiRouter<AppState> {
     let basic_steam_routes = apply_ip_rate_limit(
         OpenApiRouter::new().routes(routes!(steam_handler::get_basic_steam)),
         &config.rate_limits.internal.basic_steam,
@@ -61,6 +61,19 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         &config.rate_limits.internal.faceit_avatar,
     );
 
+    OpenApiRouter::new()
+        .merge(basic_steam_routes)
+        .merge(steam_routes)
+        .merge(steam_avatar_routes)
+        .merge(basic_discord_routes)
+        .merge(discord_routes)
+        .merge(discord_avatar_routes)
+        .merge(basic_faceit_routes)
+        .merge(faceit_routes)
+        .merge(faceit_avatar_routes)
+}
+
+pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
     let cs2_catalog_routes = apply_ip_rate_limit(
         OpenApiRouter::new()
             .routes(routes!(cs2_handler::get_cs2_status))
@@ -123,15 +136,7 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
 
     OpenApiRouter::new()
         .routes(routes!(health_handler::health_internal))
-        .merge(basic_steam_routes)
-        .merge(steam_routes)
-        .merge(steam_avatar_routes)
-        .merge(basic_discord_routes)
-        .merge(discord_routes)
-        .merge(discord_avatar_routes)
-        .merge(basic_faceit_routes)
-        .merge(faceit_routes)
-        .merge(faceit_avatar_routes)
+        .merge(external_lookup_routes(config))
         .merge(cs2_catalog_routes)
         .merge(vipcore_routes)
         .merge(modes_routes)
