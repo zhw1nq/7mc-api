@@ -8,6 +8,7 @@ use sqlx::MySqlPool;
 use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
+use crate::features::modes::service::ModesService;
 use crate::features::punishments::service::PunishmentsService;
 use crate::features::steam::service::SteamService;
 use crate::features::vipcore::service::VipcoreService;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub cs2_catalog: Cs2CatalogService,
     pub vipcore: VipcoreService,
     pub punishments: PunishmentsService,
+    pub modes: ModesService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -75,6 +77,7 @@ impl AppState {
             config.cache.l1.vipcore_max_capacity,
         );
         let punishments = PunishmentsService::new(db.clone());
+        let modes = ModesService::new(db.clone());
         let l1_cache = Cache::builder()
             .max_capacity(config.cache.l1.app_max_capacity.max(1))
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
@@ -92,6 +95,7 @@ impl AppState {
             cs2_catalog,
             vipcore,
             punishments,
+            modes,
             l1_cache,
         }
     }
