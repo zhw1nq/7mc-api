@@ -1,3 +1,4 @@
+pub mod admin_access;
 pub mod cs2_catalog;
 pub mod discord;
 pub mod faceit;
