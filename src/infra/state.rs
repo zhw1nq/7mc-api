@@ -10,6 +10,7 @@ use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
 use crate::features::modes::service::ModesService;
 use crate::features::punishments::service::PunishmentsService;
+use crate::features::servers::service::ServersService;
 use crate::features::steam::service::SteamService;
 use crate::features::vipcore::service::VipcoreService;
 use crate::infra::config::AppConfig;
@@ -29,6 +30,7 @@ pub struct AppState {
     pub vipcore: VipcoreService,
     pub punishments: PunishmentsService,
     pub modes: ModesService,
+    pub servers: ServersService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -78,6 +80,7 @@ impl AppState {
         );
         let punishments = PunishmentsService::new(db.clone());
         let modes = ModesService::new(db.clone());
+        let servers = ServersService::new(db.clone(), modes.clone());
         let l1_cache = Cache::builder()
             .max_capacity(config.cache.l1.app_max_capacity.max(1))
             .time_to_live(Duration::from_secs(config.cache.l1.app_ttl_secs.max(1)))
@@ -96,6 +99,7 @@ impl AppState {
             vipcore,
             punishments,
             modes,
+            servers,
             l1_cache,
         }
     }
