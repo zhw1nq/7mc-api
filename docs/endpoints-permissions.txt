@@ -714,6 +714,31 @@ TABLE OF CONTENTS
   Description : Checks active admin status by `?steamId64=` (17-20 digits); returns `data: null`
                 if missing, revoked, or expired.
 
+--------------------------------------------------------------------------------
+10.3. Game Server Player Name & 64x64 Avatar (Server Mode - API Server Key)
+--------------------------------------------------------------------------------
+
+[GET /server/players/{steamId64}]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None
+  Description : Resolves player via `steam_profile` + `user.display_username` + `discord_profile`.
+                Returns standard `ApiResponse` with `{ hasRegistered, displayUsername, temporaryName,
+                avatar }` (`avatar` ends with `.png`). `temporaryName` is always `[7MC] - {last 10 digits of steamId64}`.
+
+[GET /server/players/avatar/{target}]
+  API Mode    : server
+  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
+                bypassed in non-production when AUTH_DEV_SKIP=true)
+  Permission  : None (Server secret)
+  Rate Limit  : None (L1 Moka + L2 Redis + `Cache-Control: public, max-age=31536000, ... , immutable`)
+  Description : Serves pre-compressed fallback PNGs from `PLAYER_FALLBACK_AVATAR_DIR` (`public/`)
+                with loop wrap-around for slot targets `1..=64` (accepts `{slot}.png` or `{slot}`),
+                or fetches Discord avatar by `steamId64` (`{steamId64}.png` or `{steamId64}`) normalized
+                to 64x64 8-bit RGB non-interlaced PNG with 96 DPI pHYs metadata (falls back to slot 1 in `public/`, returns `404` if steamId64 is not registered).
+
 ================================================================================
 11. CS2 WEBSOCKET TELEMETRY BRIDGE
 ================================================================================
@@ -723,7 +748,8 @@ TABLE OF CONTENTS
 --------------------------------------------------------------------------------
 
 [WS /ws/cs2]
-  API Mode    : server
+  API Mode    : websocket (`APP_MODES=...,websocket`)
+  Domain Guard: Enforced via `DOMAIN_WS` (HTTP API routes enforce `DOMAIN_PUBLIC` / `DOMAIN_INTERNAL` / `DOMAIN_SERVER` separately; disallowed host or direct IP returns `403 Forbidden`)
   Protocol    : Socket.IO v4 (Engine.IO HTTP polling + WebSocket upgrade) at `/ws/cs2`
   Auth Guard  : Strict 3-Layer AND-Gate using constant-time equality (`subtle`):
                 - Layer 1 (HTTP Guard): Header `X-Telemetry-Key` verified against `CS2_TELEMETRY_KEY`
