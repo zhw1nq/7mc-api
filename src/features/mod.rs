@@ -5,6 +5,7 @@ pub mod discord;
 pub mod faceit;
 pub mod health;
 pub mod modes;
+pub mod player_sync;
 pub mod punishments;
 pub mod servers;
 pub mod steam;

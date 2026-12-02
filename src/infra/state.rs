@@ -11,6 +11,7 @@ use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
 use crate::features::modes::service::ModesService;
+use crate::features::player_sync::service::PlayerSyncService;
 use crate::features::punishments::service::PunishmentsService;
 use crate::features::servers::service::ServersService;
 use crate::features::steam::service::SteamService;
@@ -35,6 +36,7 @@ pub struct AppState {
     pub servers: ServersService,
     pub admin_access: AdminAccessService,
     pub cs2_bridge: Cs2BridgeService,
+    pub player_sync: PlayerSyncService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -101,6 +103,15 @@ impl AppState {
             config.auth_dev_skip,
             config.is_production(),
         );
+        let player_sync = PlayerSyncService::new(
+            db.clone(),
+            discord.clone(),
+            redis.clone(),
+            http.clone(),
+            std::path::Path::new(&config.player_fallback_avatar_dir),
+            config.cache.player_sync.avatar_ttl_secs,
+            config.cache.l1.player_avatar_max_capacity,
+        );
 
         Self {
             config: Arc::new(config),
@@ -118,6 +129,7 @@ impl AppState {
             servers,
             admin_access,
             cs2_bridge,
+            player_sync,
             l1_cache,
         }
     }

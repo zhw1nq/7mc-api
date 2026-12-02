@@ -587,7 +587,7 @@ mod tests {
     };
     use crate::infra::cache_config::{
         AuthCacheConfig, CacheSettings, Cs2CacheConfig, DiscordCacheConfig, FaceitCacheConfig,
-        L1CacheConfig, SteamCacheConfig,
+        L1CacheConfig, PlayerSyncCacheConfig, SteamCacheConfig,
     };
     use crate::infra::config::{
         AppConfig, AppMode, Cs2Settings, DiscordSettings, FaceitSettings, SteamSettings,
@@ -607,6 +607,7 @@ mod tests {
                 faceit_max_capacity: 10,
                 cs2_item_max_capacity: 10,
                 vipcore_max_capacity: 10,
+                player_avatar_max_capacity: 10,
             },
             auth: AuthCacheConfig {
                 api_key_ttl_secs: 60,
@@ -632,6 +633,9 @@ mod tests {
                 item_ttl_secs: 60,
                 meta_ttl_secs: 60,
                 sync_state_ttl_secs: 60,
+            },
+            player_sync: PlayerSyncCacheConfig {
+                avatar_ttl_secs: 60,
             },
         }
     }
@@ -716,6 +720,19 @@ mod tests {
                 circuit_breaker_threshold: 5,
                 circuit_breaker_cooldown_ms: 1000,
             },
+            logging: crate::infra::config::LoggingSettings {
+                to_file: false,
+                dir: String::from("storage/logs"),
+                http_access: true,
+                retention_days: 14,
+            },
+            domains: crate::infra::config::DomainSettings {
+                public: vec![String::from("localhost")],
+                internal: vec![String::from("localhost")],
+                server: vec![String::from("localhost")],
+                websocket: vec![String::from("localhost")],
+            },
+            player_fallback_avatar_dir: String::from("public"),
         }
     }
 
