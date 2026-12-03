@@ -277,6 +277,8 @@ pub struct CreateServerGroupRequest {
     pub short_description: Option<String>,
     #[garde(custom(validate_optional_image_url))]
     pub image_url: Option<String>,
+    #[garde(custom(validate_optional_image_url))]
+    pub icon_url: Option<String>,
     #[garde(range(min = 0))]
     pub display_order: Option<i32>,
     #[garde(skip)]
@@ -299,6 +301,9 @@ pub struct UpdateServerGroupRequest {
     #[garde(custom(validate_double_option_image_url))]
     #[serde(default, deserialize_with = "deserialize_double_option_string")]
     pub image_url: Option<Option<String>>,
+    #[garde(custom(validate_double_option_image_url))]
+    #[serde(default, deserialize_with = "deserialize_double_option_string")]
+    pub icon_url: Option<Option<String>>,
     #[garde(range(min = 0))]
     pub display_order: Option<i32>,
     #[garde(skip)]
@@ -314,6 +319,7 @@ pub struct ServerGroupResponse {
     pub description: Option<String>,
     pub short_description: Option<String>,
     pub image_url: Option<String>,
+    pub icon_url: Option<String>,
     pub display_order: i32,
     pub is_active: bool,
     pub created_at: DateTime<Utc>,

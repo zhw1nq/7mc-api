@@ -9,6 +9,7 @@ pub struct NewServerGroupRecord {
     pub description: Option<String>,
     pub short_description: Option<String>,
     pub image_url: Option<String>,
+    pub icon_url: Option<String>,
     pub display_order: i32,
     pub is_active: bool,
 }
@@ -19,6 +20,7 @@ pub struct UpdateServerGroupRecord {
     pub description: Option<String>,
     pub short_description: Option<String>,
     pub image_url: Option<String>,
+    pub icon_url: Option<String>,
     pub display_order: i32,
     pub is_active: bool,
 }
@@ -31,7 +33,7 @@ pub async fn find_all(
     match (is_active, like_pattern) {
         (Some(active), Some(pattern)) => {
             sqlx::query_as::<_, ServerGroupRow>(
-                "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE is_active = ? AND (name LIKE ? ESCAPE '\\\\' OR slug LIKE ? ESCAPE '\\\\') ORDER BY display_order ASC, created_at ASC",
+                "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE is_active = ? AND (name LIKE ? ESCAPE '\\\\' OR slug LIKE ? ESCAPE '\\\\') ORDER BY display_order ASC, created_at ASC",
             )
             .bind(active)
             .bind(pattern)
@@ -41,7 +43,7 @@ pub async fn find_all(
         }
         (Some(active), None) => {
             sqlx::query_as::<_, ServerGroupRow>(
-                "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE is_active = ? ORDER BY display_order ASC, created_at ASC",
+                "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE is_active = ? ORDER BY display_order ASC, created_at ASC",
             )
             .bind(active)
             .fetch_all(pool)
@@ -49,7 +51,7 @@ pub async fn find_all(
         }
         (None, Some(pattern)) => {
             sqlx::query_as::<_, ServerGroupRow>(
-                "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE (name LIKE ? ESCAPE '\\\\' OR slug LIKE ? ESCAPE '\\\\') ORDER BY display_order ASC, created_at ASC",
+                "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE (name LIKE ? ESCAPE '\\\\' OR slug LIKE ? ESCAPE '\\\\') ORDER BY display_order ASC, created_at ASC",
             )
             .bind(pattern)
             .bind(pattern)
@@ -58,7 +60,7 @@ pub async fn find_all(
         }
         (None, None) => {
             sqlx::query_as::<_, ServerGroupRow>(
-                "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups ORDER BY display_order ASC, created_at ASC",
+                "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups ORDER BY display_order ASC, created_at ASC",
             )
             .fetch_all(pool)
             .await
@@ -74,7 +76,7 @@ pub async fn find_all_id_and_slug(pool: &MySqlPool) -> Result<Vec<(String, Strin
 
 pub async fn find_by_id(pool: &MySqlPool, id: &str) -> Result<Option<ServerGroupRow>, sqlx::Error> {
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -86,7 +88,7 @@ pub async fn find_by_id_or_slug(
     slug_or_id: &str,
 ) -> Result<Option<ServerGroupRow>, sqlx::Error> {
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? OR id = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? OR id = ? LIMIT 1",
     )
     .bind(slug_or_id)
     .bind(slug_or_id)
@@ -99,7 +101,7 @@ pub async fn find_by_id_for_update(
     id: &str,
 ) -> Result<Option<ServerGroupRow>, sqlx::Error> {
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1 FOR UPDATE",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
@@ -111,7 +113,7 @@ pub async fn find_by_slug(
     slug: &str,
 ) -> Result<Option<ServerGroupRow>, sqlx::Error> {
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? LIMIT 1",
     )
     .bind(slug)
     .fetch_optional(pool)
@@ -123,7 +125,7 @@ pub async fn find_by_slug_in_conn(
     slug: &str,
 ) -> Result<Option<ServerGroupRow>, sqlx::Error> {
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE slug = ? LIMIT 1",
     )
     .bind(slug)
     .fetch_optional(&mut *conn)
@@ -135,7 +137,7 @@ pub async fn insert(
     record: &NewServerGroupRecord,
 ) -> Result<ServerGroupRow, sqlx::Error> {
     sqlx::query(
-        "INSERT INTO server_groups (id, name, slug, description, short_description, image_url, display_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO server_groups (id, name, slug, description, short_description, image_url, icon_url, display_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&record.id)
     .bind(&record.name)
@@ -143,13 +145,14 @@ pub async fn insert(
     .bind(&record.description)
     .bind(&record.short_description)
     .bind(&record.image_url)
+    .bind(&record.icon_url)
     .bind(record.display_order)
     .bind(record.is_active)
     .execute(pool)
     .await?;
 
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
     )
     .bind(&record.id)
     .fetch_one(pool)
@@ -162,13 +165,14 @@ pub async fn update_in_tx(
     record: &UpdateServerGroupRecord,
 ) -> Result<ServerGroupRow, sqlx::Error> {
     let result = sqlx::query(
-        "UPDATE server_groups SET name = ?, slug = ?, description = ?, short_description = ?, image_url = ?, display_order = ?, is_active = ? WHERE id = ?",
+        "UPDATE server_groups SET name = ?, slug = ?, description = ?, short_description = ?, image_url = ?, icon_url = ?, display_order = ?, is_active = ? WHERE id = ?",
     )
     .bind(&record.name)
     .bind(&record.slug)
     .bind(&record.description)
     .bind(&record.short_description)
     .bind(&record.image_url)
+    .bind(&record.icon_url)
     .bind(record.display_order)
     .bind(record.is_active)
     .bind(id)
@@ -180,7 +184,7 @@ pub async fn update_in_tx(
     }
 
     sqlx::query_as::<_, ServerGroupRow>(
-        "SELECT id, name, slug, description, short_description, image_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
+        "SELECT id, name, slug, description, short_description, image_url, icon_url, display_order, is_active, created_at, updated_at FROM server_groups WHERE id = ? LIMIT 1",
     )
     .bind(id)
     .fetch_one(&mut **tx)

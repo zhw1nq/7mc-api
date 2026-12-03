@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS `server_groups` (
     `description` TEXT NULL,
     `short_description` VARCHAR(255) NULL,
     `image_url` VARCHAR(500) NULL,
+    `icon_url` VARCHAR(500) NULL,
     `display_order` INT NOT NULL DEFAULT 0,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
