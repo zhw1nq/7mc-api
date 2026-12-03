@@ -111,6 +111,7 @@ impl ModesService {
             description: normalize_optional_string(req.description),
             short_description: normalize_optional_string(req.short_description),
             image_url: normalize_optional_string(req.image_url),
+            icon_url: normalize_optional_string(req.icon_url),
             display_order,
             is_active,
         };
@@ -163,6 +164,7 @@ impl ModesService {
         let next_short_description =
             apply_patch_string(req.short_description, existing.short_description);
         let next_image_url = apply_patch_string(req.image_url, existing.image_url);
+        let next_icon_url = apply_patch_string(req.icon_url, existing.icon_url);
         let next_display_order = match req.display_order {
             Some(value) => value,
             None => existing.display_order,
@@ -178,6 +180,7 @@ impl ModesService {
             description: next_description,
             short_description: next_short_description,
             image_url: next_image_url,
+            icon_url: next_icon_url,
             display_order: next_display_order,
             is_active: next_is_active,
         };
@@ -267,6 +270,7 @@ fn map_row_to_response(row: ServerGroupRow) -> ServerGroupResponse {
         description: row.description,
         short_description: row.short_description,
         image_url: row.image_url,
+        icon_url: row.icon_url,
         display_order: row.display_order,
         is_active: row.is_active,
         created_at: row.created_at,
@@ -330,20 +334,32 @@ mod tests {
     fn update_request_distinguishes_omitted_vs_explicit_null() {
         let omitted: UpdateServerGroupRequest = sonic_rs::from_str(r#"{"name":"Retake"}"#).unwrap();
         assert!(omitted.image_url.is_none());
+        assert!(omitted.icon_url.is_none());
 
-        let cleared: UpdateServerGroupRequest = sonic_rs::from_str(r#"{"imageUrl":null}"#).unwrap();
+        let cleared: UpdateServerGroupRequest =
+            sonic_rs::from_str(r#"{"imageUrl":null,"iconUrl":null}"#).unwrap();
         assert_eq!(cleared.image_url, Some(None));
+        assert_eq!(cleared.icon_url, Some(None));
         assert_eq!(
             apply_patch_string(cleared.image_url, Some(String::from("/old.jpg"))),
             None
         );
+        assert_eq!(
+            apply_patch_string(cleared.icon_url, Some(String::from("/old-icon.svg"))),
+            None
+        );
 
         let updated: UpdateServerGroupRequest =
-            sonic_rs::from_str(r#"{"imageUrl":"/new.jpg"}"#).unwrap();
+            sonic_rs::from_str(r#"{"imageUrl":"/new.jpg","iconUrl":"/new-icon.svg"}"#).unwrap();
         assert_eq!(updated.image_url, Some(Some(String::from("/new.jpg"))));
+        assert_eq!(updated.icon_url, Some(Some(String::from("/new-icon.svg"))));
         assert_eq!(
             apply_patch_string(updated.image_url, Some(String::from("/old.jpg"))),
             Some(String::from("/new.jpg"))
+        );
+        assert_eq!(
+            apply_patch_string(updated.icon_url, Some(String::from("/old-icon.svg"))),
+            Some(String::from("/new-icon.svg"))
         );
     }
 }
