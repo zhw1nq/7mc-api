@@ -43,6 +43,6 @@ Stack: Rust Edition 2024, Axum 0.8, SQLx (MySQL), Fred (Redis), Utoipa, Garde.
 1. Run `bash -c "git status -uall > cmd-output.txt 2>&1"` and read `cmd-output.txt`.
 2. Split uncommitted files atomically by scope; never merge separate requested commits into one.
 3. Stage and commit each scope cleanly (no `--no-verify`), max 10 commits per batch.
-4. Every version bump MUST immediately create annotated tag `vX.Y.Z` on that exact commit (`chore(release): bump version to X.Y.Z`); never skip or jump tag numbers.
+4. Every version bump MUST update `Cargo.lock` (e.g. `cargo check` or `cargo update -w`), stage both `Cargo.toml` and `Cargo.lock` in that commit (`chore(release): bump version to X.Y.Z`), and immediately create annotated tag `vX.Y.Z` on that exact commit; never skip or jump tag numbers.
 5. Push branch and all tags (`git push origin <branch> --follow-tags` or `git push origin --tags`) so every bumped version is tagged on remote, and verify `git status`.
 6. Remove temporary `cmd-output.txt` if untracked before finishing.
