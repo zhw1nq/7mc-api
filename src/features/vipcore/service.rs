@@ -12,8 +12,9 @@ use tokio::sync::Mutex;
 use crate::features::steam::steam_id::resolve_steam_id64;
 use crate::features::vipcore::client::{VipcoreClient, VipcoreUpstreamError};
 use crate::features::vipcore::dto::{
-    PlayerVipcoreModelsRaw, PlayerVipcoreModelsResponse, ResolvedVipcoreModel, VipcoreModelsData,
-    VipcoreMvpsData, VipcorePurgeResponse, VipcoreWeaponsData,
+    PlayerVipcoreModelsRaw, PlayerVipcoreModelsResponse, ResolvedVipcoreModel,
+    VipcoreModelManifestEntry, VipcoreModelsData, VipcoreMvpsData, VipcorePurgeResponse,
+    VipcoreWeaponsData,
 };
 use crate::features::vipcore::repo;
 use crate::infra::config::VipcoreSettings;
@@ -25,6 +26,7 @@ type AssetLockMap = Arc<Mutex<HashMap<&'static str, Arc<Mutex<()>>>>>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VipcoreAsset {
     Models,
+    ModelsManifest,
     Mvps,
     Weapons,
 }
@@ -34,6 +36,7 @@ impl VipcoreAsset {
     pub const fn file_name(self) -> &'static str {
         match self {
             Self::Models => "models.jsonc",
+            Self::ModelsManifest => "models-manifest.jsonc",
             Self::Mvps => "mvps.jsonc",
             Self::Weapons => "weapons.jsonc",
         }
@@ -43,6 +46,7 @@ impl VipcoreAsset {
     pub const fn cache_key(self) -> &'static str {
         match self {
             Self::Models => "vipcore:models",
+            Self::ModelsManifest => "vipcore:models-manifest",
             Self::Mvps => "vipcore:mvps",
             Self::Weapons => "vipcore:weapons",
         }
@@ -122,7 +126,20 @@ impl VipcoreService {
         }
 
         let epoch = self.cache_generation.load(Ordering::SeqCst);
-        let data: VipcoreModelsData = self.get_or_fetch(VipcoreAsset::Models).await?;
+        let (models_res, manifest_res) = tokio::join!(
+            self.get_or_fetch::<VipcoreModelsData>(VipcoreAsset::Models),
+            self.get_or_fetch::<Vec<VipcoreModelManifestEntry>>(VipcoreAsset::ModelsManifest),
+        );
+        let mut data = models_res?;
+        match manifest_res {
+            Ok(manifest) => merge_models_manifest(&mut data, manifest),
+            Err(err) => {
+                tracing::warn!(
+                    ?err,
+                    "VIPCore models-manifest unavailable; serving catalog without manifest metadata"
+                );
+            }
+        }
         let arc = Arc::new(data);
         if self.cache_generation.load(Ordering::SeqCst) == epoch {
             self.l1_models.insert(cache_key, Arc::clone(&arc)).await;
@@ -256,6 +273,35 @@ pub async fn resolve_steam_id_offline(raw_identifier: &str) -> Result<String, Vi
         .ok_or(VipcoreServiceError::InvalidIdentifier)
 }
 
+pub fn merge_models_manifest(
+    catalog: &mut VipcoreModelsData,
+    manifest: Vec<VipcoreModelManifestEntry>,
+) {
+    let by_id: HashMap<String, VipcoreModelManifestEntry> = manifest
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
+
+    for items in catalog.categories.values_mut() {
+        for item in items.values_mut() {
+            if let Some(meta) = by_id.get(&item.id) {
+                if item.rarity.is_none() {
+                    item.rarity = meta.rarity.clone();
+                }
+                if item.source.is_none() {
+                    item.source = meta.source.clone();
+                }
+                if item.country.is_none() {
+                    item.country = meta.country.clone();
+                }
+                if item.description.is_none() {
+                    item.description = meta.description.clone();
+                }
+            }
+        }
+    }
+}
+
 #[must_use]
 pub fn find_model_in_catalog(
     catalog: &VipcoreModelsData,
@@ -273,6 +319,10 @@ pub fn find_model_in_catalog(
                     name: display_name.clone(),
                     category: category_name.clone(),
                     model: item.model.clone(),
+                    rarity: item.rarity.clone(),
+                    source: item.source.clone(),
+                    country: item.country.clone(),
+                    description: item.description.clone(),
                 });
             }
         }
@@ -287,9 +337,10 @@ mod tests {
 
     use chrono::{TimeZone, Utc};
 
-    use super::{find_model_in_catalog, resolve_steam_id_offline};
+    use super::{find_model_in_catalog, merge_models_manifest, resolve_steam_id_offline};
     use crate::features::vipcore::dto::{
-        PlayerVipcoreModelsRaw, PlayerVipcoreModelsResponse, VipcoreModelItem, VipcoreModelsData,
+        PlayerVipcoreModelsRaw, PlayerVipcoreModelsResponse, VipcoreModelItem,
+        VipcoreModelManifestEntry, VipcoreModelsData,
     };
     use crate::web::response::ApiResponse;
 
@@ -300,6 +351,10 @@ mod tests {
             VipcoreModelItem {
                 id: String::from("ellen_joe"),
                 model: String::from("characters/models/ellen_joe.vmdl"),
+                rarity: None,
+                source: None,
+                country: None,
+                description: None,
             },
         );
 
@@ -310,6 +365,27 @@ mod tests {
             version: String::from("4.3"),
             categories,
         }
+    }
+
+    #[test]
+    fn merges_manifest_metadata_into_catalog() {
+        let mut catalog = sample_catalog();
+        merge_models_manifest(
+            &mut catalog,
+            vec![VipcoreModelManifestEntry {
+                id: String::from("ellen_joe"),
+                rarity: Some(String::from("svip")),
+                source: Some(String::from("Zenless Zone Zero")),
+                country: Some(String::from("cn")),
+                description: Some(String::from("<b>Ellen Joe</b>")),
+            }],
+        );
+
+        let found = find_model_in_catalog(&catalog, "ellen_joe").expect("model should resolve");
+        assert_eq!(found.rarity.as_deref(), Some("svip"));
+        assert_eq!(found.source.as_deref(), Some("Zenless Zone Zero"));
+        assert_eq!(found.country.as_deref(), Some("cn"));
+        assert_eq!(found.description.as_deref(), Some("<b>Ellen Joe</b>"));
     }
 
     #[test]
