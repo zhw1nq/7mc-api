@@ -36,9 +36,7 @@ pub async fn get_basic_faceit(
     Path(param): Path<FaceitLookupParam>,
 ) -> Result<ApiJson<BasicFaceitData>, AppError> {
     let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_basic_faceit(&identifier)
+    let data = Box::pin(state.faceit.get_basic_faceit(&identifier))
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 

@@ -59,6 +59,8 @@ pub struct BasicFaceitData {
     pub level: Option<u32>,
     pub avatar: Option<String>,
     pub link: String,
+    pub banned: bool,
+    pub challenger: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]

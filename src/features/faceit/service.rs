@@ -98,11 +98,16 @@ impl FaceitService {
             .read_cached_only::<FaceitLookupResult>(&lookup_key)
             .await
         {
+            let banned = lookup.bans.is_banned;
+            let challenger = lookup.game.as_ref().is_some_and(|g| g.challenger);
+            let level = lookup.game.and_then(|g| g.skill_level);
             return Ok(BasicFaceitData {
                 name: lookup.profile.nickname,
-                level: lookup.game.and_then(|g| g.skill_level),
+                level,
                 avatar: lookup.profile.avatar,
                 link: lookup.profile.profile_url,
+                banned,
+                challenger,
             });
         }
 
@@ -111,23 +116,10 @@ impl FaceitService {
         let client = self.client.clone();
         let ident_owned = identifier.trim().to_owned();
 
-        let result = self
-            .cache_wrap(&basic_key, ttl, || async move {
-                let raw = fetch_raw_player(&client, &ident_owned).await?;
-                let encoded = percent_encode_segment(&raw.nickname);
-                let level = raw
-                    .games
-                    .as_ref()
-                    .and_then(|g| g.get("cs2"))
-                    .and_then(|cs2| cs2.skill_level);
-                Ok(BasicFaceitData {
-                    name: raw.nickname,
-                    level,
-                    avatar: raw.avatar.filter(|s| !s.is_empty()),
-                    link: format!("https://www.faceit.com/en/players/{encoded}"),
-                })
-            })
-            .await;
+        let result = Box::pin(self.cache_wrap(&basic_key, ttl, || async move {
+            Box::pin(fetch_and_build_basic(&client, &ident_owned)).await
+        }))
+        .await;
 
         if matches!(result, Err(FaceitServiceError::NotFound)) {
             self.redis.set_json(&neg_key, &true, 30).await;
@@ -328,6 +320,45 @@ async fn fetch_raw_player(
     .map_err(FaceitServiceError::from)?;
 
     response.ok_or(FaceitServiceError::NotFound)
+}
+
+async fn fetch_and_build_basic(
+    client: &FaceitApiClient,
+    identifier: &str,
+) -> Result<BasicFaceitData, FaceitServiceError> {
+    let raw = fetch_raw_player(client, identifier).await?;
+    let encoded = percent_encode_segment(&raw.nickname);
+    let cs2_game = raw.games.as_ref().and_then(|g| g.get("cs2"));
+    let level = cs2_game.and_then(|cs2| cs2.skill_level);
+    let is_level_10 = level == Some(10);
+    let region = normalize_faceit_region(
+        cs2_game.and_then(|g| g.region.as_deref()),
+        raw.country.as_deref(),
+    );
+    let player_id = raw.player_id.clone();
+    let ranking_fut = async {
+        match (is_level_10, region.as_deref()) {
+            (true, Some(reg)) => client.get_player_ranking(&player_id, reg, None).await,
+            _ => None,
+        }
+    };
+    let (raw_bans_res, raw_ranking) =
+        tokio::join!(client.get_player_bans(&raw.player_id), ranking_fut);
+    let raw_bans = raw_bans_res.ok().flatten();
+    let banned = build_bans_data(raw_bans.as_ref()).is_banned;
+    let region_position = raw_ranking
+        .as_ref()
+        .and_then(|r| r.position)
+        .filter(|&p| p > 0);
+    let challenger = is_level_10 && region_position.is_some_and(|p| p <= 1000);
+    Ok(BasicFaceitData {
+        name: raw.nickname,
+        level,
+        avatar: raw.avatar.filter(|s| !s.is_empty()),
+        link: format!("https://www.faceit.com/en/players/{encoded}"),
+        banned,
+        challenger,
+    })
 }
 
 async fn fetch_and_build_lookup(
