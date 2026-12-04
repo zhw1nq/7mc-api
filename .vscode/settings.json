@@ -3,7 +3,7 @@
     "**/.git": true,
     "**/.DS_Store": true,
     "**/Thumbs.db": true,
-    "**/target": true,
+    // "**/target": true,
     "**/.cargo": true,
     "**/.githooks": true,
     "**/.idea": true,
