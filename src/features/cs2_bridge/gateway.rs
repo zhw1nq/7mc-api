@@ -174,7 +174,6 @@ fn register_identify_handler(socket: &SocketRef, service: Cs2BridgeService) {
             };
 
             let Some((server_id, server_name)) = found else {
-                service.record_auth_failure(peer_ip).await;
                 tracing::warn!(
                     socket_id = %socket.id,
                     peer_ip = %peer_ip,
