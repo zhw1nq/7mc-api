@@ -1,776 +1,170 @@
-7MC-API ENDPOINTS AND PERMISSIONS REFERENCE
-===========================================
-
-This document provides a clean, structured reference of all HTTP endpoints across 7mc-api,
-categorized by service mode and feature domain.
-
-================================================================================
-TABLE OF CONTENTS
-================================================================================
-1. SYSTEM & HEALTH
-2. STEAM SERVICE
-   2.1. Basic (Internal Portal - CORS Allowlist)
-   2.2. Authenticated (Internal - JWT)
-   2.3. External API (Public v2 - API Key)
-3. DISCORD SERVICE
-   3.1. Basic (Internal Portal - CORS Allowlist)
-   3.2. Authenticated & Admin (Internal - JWT)
-   3.3. External API (Public v2 - API Key)
-4. FACEIT SERVICE
-   4.1. Basic (Internal Portal - CORS Allowlist)
-   4.2. Authenticated (Internal - JWT)
-   4.3. External API (Public v2 - API Key)
-   4.4. Game Server API (Server - Server Key)
-5. CS2 CATALOG SERVICE (INTERNAL ADMIN ONLY)
-6. VIPCORE SERVICE
-   6.1. Game Server API (Server - Server Key)
-   6.2. Internal Admin Data & Cache Purge (Internal - JWT + Admin)
-7. PUNISHMENTS SERVICE
-   7.1. Game Server API (Server - Server Key)
-8. MODES SERVICE
-   8.1. Internal Portal & Admin API (Internal - JWT / Admin)
-9. SERVERS & RCON SERVICE
-   9.1. Internal Portal & Admin API (Internal - JWT / Admin)
-   9.2. Game Server API (Server - Server Key)
-10. ADMIN ACCESS SERVICE
-   10.1. Internal Admin & Group Management (Internal - JWT + Admin)
-   10.2. Game Server Admin Sync & Check (Server - Server Key)
-11. CS2 WEBSOCKET TELEMETRY BRIDGE
-   11.1. Socket.IO Gateway (/ws/cs2 - Telemetry Key / Server Key)
-
-================================================================================
-1. SYSTEM & HEALTH ENDPOINTS
-================================================================================
-
-[GET /]
-  API Mode    : all
-  Auth Guard  : None
-  Permission  : None
-  Rate Limit  : None
-  Description : Service welcome payload and runtime metadata.
-
-[GET /v2/health]
-  API Mode    : public
-  Auth Guard  : None
-  Permission  : None
-  Rate Limit  : None
-  Description : Public health check and database connectivity probe.
-
-[GET /internal/health]
-  API Mode    : internal
-  Auth Guard  : None
-  Permission  : None
-  Rate Limit  : None
-  Description : Internal health check and database connectivity probe.
-
-[GET /server/health]
-  API Mode    : server
-  Auth Guard  : None
-  Permission  : None
-  Rate Limit  : None
-  Description : Dedicated game server health check and connectivity probe.
-
-================================================================================
-2. STEAM SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-2.1. Steam Basic (Low-overhead Portal)
---------------------------------------------------------------------------------
-
-[GET /internal/basic/steam/{identifier}]
-  API Mode    : internal
-  Auth Guard  : None (CORS protected for allowed portal origins)
-  Permission  : None
-  Rate Limit  : [internal.basic_steam] (50 req/s, burst 200)
-  Cache       : L1 Moka + L2 Redis (`steam:basic:{steamId64}` or `steam:lookup:{steamId64}`)
-  Description : Lightweight Steam identity summary (steamId64, displayName, avatarUrl,
-                vanityUrl, profileUrl).
-
---------------------------------------------------------------------------------
-2.2. Steam Internal Authenticated (JWT)
---------------------------------------------------------------------------------
-
-[GET /internal/steam/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.steam] (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`steam:lookup:{steamId64}`)
-  Description : Complete Steam profile, bans, friend list, games, and playtime metrics.
-
-[GET /internal/steam/avatar/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.steam_avatar] (50 req/s, burst 200)
-  Cache       : Steam lookup cache or `steam:avatar:{steamId64}`
-  Description : Streams raw binary avatar image directly (HTTP 200 with Cache-Control).
-                When query parameter format=json, size=json, json=true, or .json suffix
-                is provided, returns structured JSON metadata. Supports ?size=small|medium|full.
-
---------------------------------------------------------------------------------
-2.3. Steam External API (Public v2 - API Key)
---------------------------------------------------------------------------------
-
-[GET /v2/steam/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : steam:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.steam] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : L1 Moka + L2 Redis (`steam:lookup:{steamId64}`)
-  Description : Complete Steam profile lookup for external integrations.
-
-[GET /v2/steam/avatar/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : steam:avatar:read (or `*`)
-  Rate Limit  : IP Throttle via [public.steam_avatar] (30 req/s, burst 100)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : Steam lookup cache or `steam:avatar:{steamId64}`
-  Description : Streams raw binary avatar image directly (HTTP 200 with Cache-Control).
-                When query parameter format=json, size=json, json=true, or .json suffix
-                is provided, returns structured JSON metadata. Supports ?size=small|medium|full.
-
-================================================================================
-3. DISCORD SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-3.1. Discord Basic (Low-overhead Portal)
---------------------------------------------------------------------------------
-
-[GET /internal/basic/discord/{identifier}]
-  API Mode    : internal
-  Auth Guard  : None (CORS protected for allowed portal origins)
-  Permission  : None
-  Rate Limit  : [internal.basic_discord] (50 req/s, burst 200)
-  Cache       : L1 Moka + L2 Redis (`discord:basic:{userId}` or `discord:lookup:{userId}`)
-                + Live Gateway Presence cache
-  Description : Lightweight Discord summary (id, username, globalName, avatarUrl,
-                bannerUrl, presenceStatus, profileUrl).
-
---------------------------------------------------------------------------------
-3.2. Discord Internal Authenticated (JWT)
---------------------------------------------------------------------------------
-
-[GET /internal/discord/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.discord] (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`)
-                + Live Gateway Presence cache
-  Description : Full Discord user lookup including live presence, badges, collectible
-                avatar decorations, profile effects, nameplates, clan badges, and nitro status.
-
-[GET /internal/discord/avatar/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.discord_avatar] (50 req/s, burst 200)
-  Cache       : Shared with `discord:lookup:{userId}`
-  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
-                Accepts ?type=avatar|banner to choose the asset.
-                When query parameter format=json, json=true, or .json suffix is provided,
-                returns structured JSON metadata.
-
-[GET /internal/discord/gateway/status]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : discord.gateway.read
-  Rate Limit  : [internal.discord] (15 req/s, burst 45)
-  Description : Live Discord Bot Gateway WebSocket status (connected, presenceCacheSize,
-                reconnectAttempts).
-
---------------------------------------------------------------------------------
-3.3. Discord External API (Public v2 - API Key)
---------------------------------------------------------------------------------
-
-[GET /v2/discord/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : discord:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.discord] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : L1 Moka + L2 Redis (`discord:lookup:{userId}`, `discord:collectible:{skuId}`)
-                + Live Gateway Presence cache
-  Description : Full Discord user profile lookup for external integrations.
-
-[GET /v2/discord/avatar/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : discord:avatar:read (or `*`)
-  Rate Limit  : IP Throttle via [public.discord_avatar] (30 req/s, burst 100)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : Shared with `discord:lookup:{userId}`
-  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
-                Accepts ?type=avatar|banner to choose the asset.
-                When query parameter format=json, json=true, or .json suffix is provided,
-                returns structured JSON metadata.
-
-================================================================================
-4. FACEIT SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-4.1. FACEIT Basic (Low-overhead Portal)
---------------------------------------------------------------------------------
-
-[GET /internal/basic/faceit/{identifier}]
-  API Mode    : internal
-  Auth Guard  : None (CORS protected for allowed portal origins)
-  Permission  : None
-  Rate Limit  : [internal.basic_faceit] (50 req/s, burst 200)
-  Cache       : L1 Moka + L2 Redis (`faceit:basic:{identifier}` or `faceit:lookup:{identifier}`)
-  Description : Lightweight FACEIT summary (name, level, avatar, link).
-
---------------------------------------------------------------------------------
-4.2. FACEIT Internal Authenticated (JWT)
---------------------------------------------------------------------------------
-
-[GET /internal/faceit/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.faceit] (15 req/s, burst 45)
-  Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
-  Description : Complete FACEIT lookup (including 10 recent matches) + raw upstream profile metadata.
-
-[GET /internal/faceit/avatar/{identifier}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user)
-  Rate Limit  : [internal.faceit_avatar] (50 req/s, burst 200)
-  Cache       : Shared with `faceit:lookup:{identifier}`
-  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
-                Accepts ?type=avatar|cover to choose the asset.
-                When query parameter format=json, json=true, or .json suffix is provided,
-                returns structured JSON metadata.
-
---------------------------------------------------------------------------------
-4.3. FACEIT External API (Public v2 - API Key)
---------------------------------------------------------------------------------
-
-[GET /v2/faceit/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : faceit:profile:read (or `*`)
-  Rate Limit  : IP Throttle via [public.faceit] (10 req/s, burst 60)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : L1 Moka + L2 Redis (`faceit:lookup:{identifier}`)
-  Description : Full FACEIT profile, CS2 rank/ELO, stats, 10 recent matches, and bans.
-
-[GET /v2/faceit/avatar/{identifier}]
-  API Mode    : public
-  Auth Guard  : RequireApiKey (Header `X-API-KEY`; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Scope       : faceit:avatar:read (or `*`)
-  Rate Limit  : IP Throttle via [public.faceit_avatar] (30 req/s, burst 100)
-                + Per-Key Redis 60s window (quota configured in `api_keys`)
-  Cache       : Shared with `faceit:lookup:{identifier}`
-  Description : Streams raw binary image directly (HTTP 200 with Cache-Control).
-                Accepts ?type=avatar|cover to choose the asset.
-                When query parameter format=json, json=true, or .json suffix is provided,
-                returns structured JSON metadata.
-
---------------------------------------------------------------------------------
-4.4. FACEIT Game Server API (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/faceit/player/{identifier}]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Cache       : L1 Moka + L2 Redis (`faceit:server:{steamId}`)
-  Description : Compact FACEIT summary for CS2 server plugins (returns graceful empty fields
-                when player has no linked FACEIT account).
-
-[POST /server/faceit/player/batch-lookup]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Cache       : L1 Moka + L2 Redis (`faceit:server:{steamId}`)
-  Description : Batch compact FACEIT lookup for up to 32 SteamID64s in one request.
-
-================================================================================
-5. CS2 CATALOG SERVICE (INTERNAL ADMIN ONLY)
-================================================================================
-
-[GET /internal/cs2/data/status]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.data.read
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Description : Cache coverage status across all 28 supported languages (17 categories each)
-                plus active or last background sync job status.
-
-[GET /internal/cs2/data/languages]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.data.read
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Description : List metadata for all 28 supported CS2 catalog languages (including `th`).
-
-[POST /internal/cs2/data/sync]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.data.sync
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Description : Triggers non-blocking background warm-up sync for specified languages (or all 28)
-                with conditional ETag fetches stored on local disk (`CS2_DATA_DIR`).
-
-[DELETE /internal/cs2/data/cache]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.cache.invalidate
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Description : Purges CS2 catalog local disk files, L1 item cache, and Redis `cs2:meta:*`/`cs2:item:*`
-                keys (all or filtered by `?language=`).
-
-[GET /internal/cs2/data/{language}/item/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.data.read
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Cache       : L1 Moka + L2 Redis (`cs2:item:{language}:{id}`) + prefix-indexed local disk lookup
-  Description : Lookup a single CS2 item by unique ID across all 17 categories in the target language.
-
-[GET /internal/cs2/data/{language}/{category}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : cs2.data.read
-  Rate Limit  : [internal.cs2_catalog] (20 req/s, burst 60)
-  Cache       : Local disk JSON (`CS2_DATA_DIR`) + Redis metadata (`cs2:meta:{language}:{category}`)
-  Description : Dedicated REST endpoints for all 17 upstream categories (`skins`,
-                `skins-not-grouped`, `stickers`, `sticker-slabs`, `keychains`, `collections`,
-                `crates`, `keys`, `collectibles`, `agents`, `patches`, `graffiti`, `music-kits`,
-                `base-weapons`, `highlights`, `pets`, `inventory`) plus generic `{category}` route.
-                Streams raw JSON without AST deserialization when `?search=` is omitted.
-
-================================================================================
-6. VIPCORE SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-6.1. VIPCore Game Server API (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/vipcore/models/catalog]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:models`)
-  Description : Full VIP Core player models catalog parsed from CDN `models.jsonc`.
-                Cached without expiration until purged by an admin.
-
-[GET /server/vipcore/models/{identifier}]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Cache       : MariaDB (`igame_vipcore_models`) + Catalog from L1/L2
-  Description : Read-only lookup of a player's equipped CT/T VIP Core models by Steam
-                identifier (`SteamID64`, `SteamID2`, `SteamID3`, `AccountID`, CS2 Friend Code,
-                or profile URL), normalized to `SteamID64`. Returns `data: null` if unset.
-
---------------------------------------------------------------------------------
-6.2. VIPCore Internal Admin Data & Cache Purge (JWT + Admin)
---------------------------------------------------------------------------------
-
-[GET /internal/vipcore/data/models]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : vipcore.read
-  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
-  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:models`)
-  Description : VIP Core player models dataset (`models.jsonc`).
-
-[GET /internal/vipcore/data/mvps]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : vipcore.read
-  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
-  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:mvps`)
-  Description : VIP Core MVP audio tracks dataset (`mvps.jsonc`).
-
-[GET /internal/vipcore/data/weapons]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : vipcore.read
-  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
-  Cache       : L1 Moka + Persistent L2 Redis (`vipcore:weapons`)
-  Description : VIP Core weapon skins dataset (`weapons.jsonc`).
-
-[DELETE /internal/vipcore/data/cache]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : vipcore.cache.invalidate
-  Rate Limit  : [internal.vipcore] (20 req/s, burst 60)
-  Description : Clears VIP Core L1 Moka caches and deletes persistent Redis `vipcore:*` keys
-                via non-blocking `SCAN`/`DEL`.
-
-================================================================================
-7. PUNISHMENTS SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-7.1. Punishments Game Server API (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/punishments/sync]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Preloads all active non-expired bans, mutes, and gags from MariaDB
-                (`igame_punishments`) for in-memory game server caching (`SILENCE` maps to
-                both `mute` and `gag`).
-
-[GET /server/punishments/check]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Checks strictest active punishments (`ban`, `mute`, `gag`) for a player by
-                `?steamId64=` (17-20 digits), including UTC+7 formatted expiry timestamps.
-
-[GET /server/punishments/check-ip]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Checks strictest active IP ban (`target_type = 2`) by `?ip=` (valid IPv4/IPv6).
-
-[POST /server/punishments]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Creates a new punishment record (`BAN`, `MUTE`, `GAG`, `SILENCE`, `KICK`, `WARN`)
-                from a game server (HTTP 201 Created).
-
-[POST /server/punishments/revoke]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Atomically revokes active punishments by `id` (UUID) or `(steamId64, type)`.
-
-================================================================================
-8. MODES SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-8.1. Modes Internal Portal & Admin API (Internal - JWT / Admin)
---------------------------------------------------------------------------------
-
-[GET /internal/modes]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user or `system` principal)
-  Rate Limit  : [internal.modes] (30 req/s, burst 100)
-  Description : Lists all server groups / game modes from MariaDB (`server_groups`) ordered by
-                `display_order ASC, created_at ASC`. Supports `?isActive=` and `?search=`.
-
-[GET /internal/modes/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user or `system` principal)
-  Rate Limit  : [internal.modes] (30 req/s, burst 100)
-  Description : Retrieves a single server group / mode by UUID.
-
-[POST /internal/modes]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : modes.manage
-  Rate Limit  : [internal.modes] (30 req/s, burst 100)
-  Description : Creates a new server group / mode (HTTP 201 Created).
-
-[PATCH /internal/modes/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : modes.manage
-  Rate Limit  : [internal.modes] (30 req/s, burst 100)
-  Description : Partially updates a server group / mode by UUID; explicit `null` clears nullable
-                fields (`description`, `shortDescription`, `imageUrl`).
-
-[DELETE /internal/modes/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : modes.manage
-  Rate Limit  : [internal.modes] (30 req/s, burst 100)
-  Description : Deletes a server group / mode by UUID (HTTP 204 No Content).
-
-================================================================================
-9. SERVERS & RCON SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-9.1. Servers Internal Portal & Admin API (Internal - JWT / Admin)
---------------------------------------------------------------------------------
-
-[GET /internal/servers]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None for `public` servers; `servers.read` (or `system`) required to view `hidden`/`unlisted` servers
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Paginated list of game servers from MariaDB (`servers` + `server_groups`),
-                supporting `?page=`, `?limit=`, `?groupId=`, `?region=`, `?visibility=`,
-                `?isMaintenance=`, and `?search=`. Never exposes `rcon_password`.
-
-[GET /internal/servers/by-group/{slugOrId}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None (Any authenticated portal user or `system` principal)
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Lists `public` servers assigned to a mode by `server_groups.slug` or `group_id`.
-
-[GET /internal/servers/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireJwt (Bearer JWT; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : None for non-hidden servers; `servers.read` (or `system`) required for `hidden` servers
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Retrieves server details by UUID (never exposes `rcon_password`).
-
-[POST /internal/servers]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : servers.manage
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Creates a new server entry in MariaDB (HTTP 201 Created).
-
-[PATCH /internal/servers/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : servers.manage
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Partially updates server details; explicit `null` clears nullable fields
-                (`region`, `groupId`, `rconPassword`).
-
-[DELETE /internal/servers/{id}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : servers.manage
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Deletes a server by UUID (HTTP 204 No Content).
-
-[PATCH /internal/servers/{id}/maintenance]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : servers.manage
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Atomically toggles server maintenance mode (`is_maintenance = NOT is_maintenance`).
-
-[POST /internal/servers/{id}/rcon]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : servers.rcon
-  Rate Limit  : [internal.servers] (30 req/s, burst 100)
-  Description : Executes a single-line Source/Source2 RCON command over TCP with SSRF IP
-                filtering, strict packet framing bounds, and 5s timeout.
-
---------------------------------------------------------------------------------
-9.2. Servers Game Server API (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/servers]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Returns all registered game servers (without `rcon_password`) for game server plugins.
-
-================================================================================
-10. ADMIN ACCESS SERVICE
-================================================================================
-
---------------------------------------------------------------------------------
-10.1. Internal Admin & Group Management (Internal - JWT + Admin)
---------------------------------------------------------------------------------
-
-[GET /internal/admins]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.read
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Paginated list of admins from MariaDB (`igame_admins`) with attached `group`
-                and `?search=` filter (steamId64 or name).
-
-[POST /internal/admins]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Grants admin access to an active linked Steam portal account (HTTP 201 Created)
-                and evicts `admin:effective:{userId}` L1/Redis cache.
-
-[GET /internal/admins/{steamId64}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.read
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Retrieves single admin record and attached group by SteamID64.
-
-[PATCH /internal/admins/{steamId64}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Atomically updates admin fields (`groupId: null` / `expiresAt: null` clear fields;
-                setting `expiresAt` clears `revokedAt`) and evicts `admin:effective:{userId}` cache.
-
-[DELETE /internal/admins/{steamId64}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Soft-revokes an admin (`revoked_at = NOW()`, `revoked_reason = 'revoked'`, HTTP 204 No Content)
-                and immediately evicts `admin:effective:{userId}` cache.
-
-[GET /internal/admins/{steamId64}/effective-access]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.access.read
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Resolves effective permissions/scopes/immunity (`group` if assigned, else `direct`);
-                returns `null` if missing, revoked, or expired.
-
-[GET /internal/admin-groups]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.group.read
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Paginated list of admin groups from MariaDB (`igame_admin_groups`) with `?search=`.
-
-[POST /internal/admin-groups]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.group.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Creates a new admin group (HTTP 201 Created).
-
-[GET /internal/admin-groups/{slug}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.group.read
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Retrieves single admin group by `slug` or `id` UUID.
-
-[PATCH /internal/admin-groups/{slug}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.group.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Atomically updates an admin group and evicts `admin:effective:*` cache for affected admins.
-
-[DELETE /internal/admin-groups/{slug}]
-  API Mode    : internal
-  Auth Guard  : RequireAdmin (Bearer JWT + MariaDB admin check; bypassed in dev mode when AUTH_DEV_SKIP=true)
-  Permission  : admin.group.manage
-  Rate Limit  : [internal.admin_access] (20 req/s, burst 60)
-  Description : Deletes an admin group (HTTP 204 No Content) and evicts `admin:effective:*` cache
-                for affected admins.
-
---------------------------------------------------------------------------------
-10.2. Game Server Admin Sync & Check (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/admins/sync]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Preloads all active non-expired admins and admin groups for game server cache.
-
-[GET /server/admins/groups]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Lists all admin groups ordered by `immunity DESC, name ASC`.
-
-[GET /server/admins/check]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Checks active admin status by `?steamId64=` (17-20 digits); returns `data: null`
-                if missing, revoked, or expired.
-
---------------------------------------------------------------------------------
-10.3. Game Server Player Name & 64x64 Avatar (Server Mode - API Server Key)
---------------------------------------------------------------------------------
-
-[GET /server/players/{steamId64}]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None
-  Description : Resolves player via `steam_profile` + `user.display_username` + `discord_profile`.
-                Returns standard `ApiResponse` with `{ hasRegistered, displayUsername, temporaryName,
-                avatar }` (`avatar` ends with `.png`). `temporaryName` is always `[7MC] - {last 10 digits of steamId64}`.
-
-[GET /server/players/avatar/{target}]
-  API Mode    : server
-  Auth Guard  : RequireServerKey (Header `API-SERVER-KEY` checked against `API_SERVER_KEY`;
-                bypassed in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (Server secret)
-  Rate Limit  : None (L1 Moka + L2 Redis + `Cache-Control: public, max-age=31536000, ... , immutable`)
-  Description : Serves pre-compressed fallback PNGs from `PLAYER_FALLBACK_AVATAR_DIR` (`public/`)
-                with loop wrap-around for slot targets `1..=64` (accepts `{slot}.png` or `{slot}`),
-                or fetches Discord avatar by `steamId64` (`{steamId64}.png` or `{steamId64}`) normalized
-                to 64x64 8-bit RGB non-interlaced PNG with 96 DPI pHYs metadata (falls back to slot 1 in `public/`, returns `404` if steamId64 is not registered).
-
-================================================================================
-11. CS2 WEBSOCKET TELEMETRY BRIDGE
-================================================================================
-
---------------------------------------------------------------------------------
-11.1. Socket.IO Gateway (/ws/cs2 - 3-Layer Telemetry AND-Gate)
---------------------------------------------------------------------------------
-
-[WS /ws/cs2]
-  API Mode    : websocket (`APP_MODES=...,websocket`)
-  Domain Guard: Enforced via `DOMAIN_WS` (HTTP API routes enforce `DOMAIN_PUBLIC` / `DOMAIN_INTERNAL` / `DOMAIN_SERVER` separately; disallowed host or direct IP returns `403 Forbidden`)
-  Protocol    : Socket.IO v4 (Engine.IO HTTP polling + WebSocket upgrade) at `/ws/cs2`
-  Auth Guard  : Strict 3-Layer AND-Gate using constant-time equality (`subtle`):
-                - Layer 1 (HTTP Guard): Header `X-Telemetry-Key` verified against `CS2_TELEMETRY_KEY`
-                  before Engine.IO allocates a session (`?token=` URL query removed)
-                - Layer 2 (Socket.IO CONNECT): `auth.secondaryKey` or Header
-                  `X-Telemetry-Secondary-Key` verified against `CS2_TELEMETRY_SECONDARY_KEY`
-                - Layer 3 (server:identify): Payload field `acceptToken` verified against
-                  `CS2_TELEMETRY_ACCEPT_TOKEN` with immediate 1-shot disconnect on mismatch
-                (omitted secrets bypassed only in non-production when AUTH_DEV_SKIP=true)
-  Permission  : None (3 shared telemetry secrets + DB server catalog binding)
-  Rate Limit  : None on valid authenticated server telemetry (`server:info`, `server:score`,
-                `server:catalog`). Distributed L1 Moka + L2 Redis Brute-Force Guard bans IPs via
-                Exponential Backoff (`5m -> 30m -> 24h`) after 5 invalid auth/identify attempts
-                in 15m (3 for repeat offenders; 2 under Global Strict Mode at >= 150 errors in 60s),
-                disconnects after 10 malformed/unidentified packets in 60s, and caps unauthenticated
-                dev-skip Engine.IO handshakes at 60/min per IP.
-  Events In   : `server:catalog`, `server:identify`, `server:info`, `server:score`
-  Events Out  : `server:catalog`, `identified`, `error`
-  Redis Keys  : Unprefixed `bridge:v1:servers:active` (ZSET), `bridge:v1:server:{id}:session`,
-                `bridge:v1:server:{id}:server_info`, `bridge:v1:server:{id}:score` (TTL 20s)
-  Redis Pub   : `bridge:pub:overview`, `bridge:pub:telemetry`, `bridge:pub:score:{id}`
-  Description : Receives live CS2 server identification, map/player telemetry, and live scores;
-                binds each socket to its DB-verified `server.id` to prevent cross-server spoofing,
-                and runs a 5s reaper loop expiring silent servers (>20s) as `server:offline`.
+7MC-API ENDPOINTS & PERMISSIONS
+===============================
+
+AUTH & PREFIXES
+---------------
+Auth guards (bypassed only in non-prod when AUTH_DEV_SKIP=true):
+  Public           No auth required (IP rate-limited where applicable)
+  OptionalJwt      Public; Bearer JWT optional (invalid token -> 401; reveals hidden servers with web.admin.servers.read)
+  RequireJwt       Bearer JWT required
+  RequireAdmin     Bearer JWT + active igame_admins / igame_admin_groups record
+  RequireApiKey    Header X-API-KEY -> api_keys.scopes
+  RequireServerKey Header API-SERVER-KEY == API_SERVER_KEY
+  WS 3-Layer Auth  X-Telemetry-Key + secondaryKey + acceptToken
+
+Permission resolution (RequireAdmin):
+  JWT sub -> user (active, unbanned) -> steam_profile.steam_id_64 -> igame_admins + igame_admin_groups.
+  Group permissions override direct admin permissions when assigned. Cached at admin:effective:v2:{userId}.
+  Wildcards: "*", "web.*", "web.admin.*", "api:*", "api:steam:*", etc.
+
+Prefixes:
+  web.admin.*      Web admin actions (igame_admins / igame_admin_groups)
+  web.*            Web user perks (e.g. planned web.svip.perk)
+  api:*            Public /v2/* API key scopes (api_keys.scopes)
+  game.*           Reserved for game server plugins via /server/admins/sync
+
+PERMISSIONS REFERENCE
+---------------------
+Admin (web.admin.*):
+  web.admin.access.read            List/inspect admins & effective access
+  web.admin.access.manage          Create/update/revoke admins
+  web.admin.group.read             List/inspect admin groups
+  web.admin.group.manage           Create/update/delete admin groups
+  web.admin.cs2.data.read          CS2 dataset cache status
+  web.admin.cs2.data.sync          Trigger CS2 catalog sync & ?refresh=true
+  web.admin.cs2.cache.invalidate   Purge CS2 catalog cache
+  web.admin.discord.gateway.read   Discord gateway WS status
+  web.admin.modes.manage           Create/update/delete game modes
+  web.admin.servers.read           Include hidden/unlisted servers in server reads
+  web.admin.servers.manage         Create/update/delete/maintenance servers
+  web.admin.servers.rcon           Execute RCON commands
+  web.admin.vipcore.cache.invalidate  Purge VIPCore CDN cache
+
+Public API Keys (api:*):
+  api:steam:profile:read   api:steam:avatar:read
+  api:discord:profile:read api:discord:avatar:read
+  api:faceit:profile:read  api:faceit:avatar:read
+
+HEALTH (PUBLIC)
+---------------
+GET     /                                         Public
+GET     /v2/health                                Public
+GET     /internal/health                          Public
+GET     /server/health                            Public
+
+PUBLIC API (/v2 - API KEY)
+--------------------------
+GET     /v2/steam/{identifier}                    RequireApiKey     api:steam:profile:read
+GET     /v2/steam/avatar/{identifier}             RequireApiKey     api:steam:avatar:read
+GET     /v2/discord/{identifier}                  RequireApiKey     api:discord:profile:read
+GET     /v2/discord/avatar/{identifier}           RequireApiKey     api:discord:avatar:read
+GET     /v2/faceit/{identifier}                   RequireApiKey     api:faceit:profile:read
+GET     /v2/faceit/avatar/{identifier}            RequireApiKey     api:faceit:avatar:read
+
+INTERNAL - LOOKUPS (CORS / JWT / ADMIN)
+---------------------------------------
+GET     /internal/basic/steam/{identifier}        Public            Lightweight summary
+GET     /internal/basic/discord/{identifier}      Public            Lightweight summary
+GET     /internal/basic/faceit/{identifier}       Public            Lightweight summary
+GET     /internal/steam/{identifier}              RequireJwt        Full Steam profile
+GET     /internal/steam/avatar/{identifier}       RequireJwt        Avatar stream / ?format=json
+GET     /internal/discord/{identifier}            RequireJwt        Full Discord profile + presence
+GET     /internal/discord/avatar/{identifier}     RequireJwt        Avatar/banner stream / ?format=json
+GET     /internal/discord/gateway/status          RequireAdmin      web.admin.discord.gateway.read
+GET     /internal/faceit/{identifier}             RequireJwt        Full FACEIT profile + matches
+GET     /internal/faceit/avatar/{identifier}      RequireJwt        Avatar/cover stream / ?format=json
+
+INTERNAL - MODES & SERVERS
+--------------------------
+GET     /internal/modes                           Public            List modes
+GET     /internal/modes/{id}                      Public            Mode detail
+POST    /internal/modes                           RequireAdmin      web.admin.modes.manage
+PATCH   /internal/modes/{id}                      RequireAdmin      web.admin.modes.manage
+DELETE  /internal/modes/{id}                      RequireAdmin      web.admin.modes.manage
+
+GET     /internal/servers                         OptionalJwt       Hidden servers need web.admin.servers.read
+GET     /internal/servers/by-group/{slugOrId}     Public            Public servers in mode/group
+GET     /internal/servers/{id}                    OptionalJwt       Hidden server needs web.admin.servers.read
+POST    /internal/servers                         RequireAdmin      web.admin.servers.manage
+PATCH   /internal/servers/{id}                    RequireAdmin      web.admin.servers.manage
+DELETE  /internal/servers/{id}                    RequireAdmin      web.admin.servers.manage
+PATCH   /internal/servers/{id}/maintenance        RequireAdmin      web.admin.servers.manage
+POST    /internal/servers/{id}/rcon               RequireAdmin      web.admin.servers.rcon
+
+INTERNAL - ADMIN ACCESS
+-----------------------
+GET     /internal/admins                          RequireAdmin      web.admin.access.read
+POST    /internal/admins                          RequireAdmin      web.admin.access.manage
+GET     /internal/admins/{steamId64}              RequireAdmin      web.admin.access.read
+PATCH   /internal/admins/{steamId64}              RequireAdmin      web.admin.access.manage
+DELETE  /internal/admins/{steamId64}              RequireAdmin      web.admin.access.manage
+GET     /internal/admins/{steamId64}/effective-access RequireAdmin  web.admin.access.read
+GET     /internal/admin-groups                    RequireAdmin      web.admin.group.read
+POST    /internal/admin-groups                    RequireAdmin      web.admin.group.manage
+GET     /internal/admin-groups/{slug}             RequireAdmin      web.admin.group.read
+PATCH   /internal/admin-groups/{slug}             RequireAdmin      web.admin.group.manage
+DELETE  /internal/admin-groups/{slug}             RequireAdmin      web.admin.group.manage
+
+INTERNAL - CS2 CATALOG & VIPCORE
+--------------------------------
+GET     /internal/cs2/data/status                 RequireAdmin      web.admin.cs2.data.read
+POST    /internal/cs2/data/sync                   RequireAdmin      web.admin.cs2.data.sync
+DELETE  /internal/cs2/data/cache                  RequireAdmin      web.admin.cs2.cache.invalidate
+GET     /internal/cs2/data/languages              RequireJwt        28 supported languages
+GET     /internal/cs2/data/{language}/item/{id}   RequireJwt        ?refresh=true requires web.admin.cs2.data.sync
+GET     /internal/cs2/data/{language}/{category}  RequireJwt        17 explicit category routes + {category}; ?refresh=true requires web.admin.cs2.data.sync
+
+GET     /internal/vipcore/data/models             RequireJwt        VIPCore player models catalog
+GET     /internal/vipcore/data/mvps               RequireJwt        VIPCore MVP tracks catalog
+GET     /internal/vipcore/data/weapons            RequireJwt        VIPCore weapon models catalog
+DELETE  /internal/vipcore/data/cache              RequireAdmin      web.admin.vipcore.cache.invalidate
+
+INTERNAL - PERSONAL LOADOUT (RequireJwt - owner steamId64 from JWT)
+--------------------------------------------------------------------
+GET     /internal/loadout/weapons                 RequireJwt        All weapon skins
+PUT/DEL /internal/loadout/weapons/{team}/{defindex} RequireJwt      Upsert / remove weapon skin
+POST    /internal/loadout/weapons/{team}/{defindex}/stattrak/reset  RequireJwt
+GET     /internal/loadout/knives                  RequireJwt        All knives
+PUT/DEL /internal/loadout/knives/{team}           RequireJwt        Upsert / deactivate active knife
+POST    /internal/loadout/knives/{team}/{defindex}/stattrak/reset   RequireJwt
+GET     /internal/loadout/gloves                  RequireJwt        All gloves
+PUT/DEL /internal/loadout/gloves/{team}           RequireJwt        Upsert / deactivate active glove
+GET     /internal/loadout/agents                  RequireJwt        CT/T agents
+PUT/DEL /internal/loadout/agents/{team}           RequireJwt        Upsert / remove agent
+GET     /internal/loadout/agent-patches           RequireJwt        All agent patches
+PUT/DEL /internal/loadout/agent-patches/{team}/{slot} RequireJwt    Upsert / clear patch slot
+GET/PUT/DEL /internal/loadout/music-kit           RequireJwt        Music kit
+GET/PUT/DEL /internal/loadout/pin                 RequireJwt        Collectible pin
+GET/PUT/DEL /internal/loadout/graffiti            RequireJwt        Graffiti
+
+GAME SERVER (/server - RequireServerKey)
+----------------------------------------
+GET     /server/servers                           RequireServerKey  Server list (no rconPassword)
+GET     /server/admins/sync                       RequireServerKey  Active admins & groups
+GET     /server/admins/groups                     RequireServerKey  Admin groups
+GET     /server/admins/check                      RequireServerKey  ?steamId64=
+GET     /server/players/{steamId64}               RequireServerKey  Player name & avatar URL
+GET     /server/players/avatar/{target}           RequireServerKey  Slot 1-64(.png) or steamId64(.png)
+GET     /server/faceit/player/{identifier}        RequireServerKey  Compact FACEIT summary
+POST    /server/faceit/player/batch-lookup        RequireServerKey  Body { steamId64s }
+GET     /server/vipcore/models/catalog            RequireServerKey  VIPCore models catalog
+GET     /server/vipcore/models/{steamId64}        RequireServerKey  Equipped player VIPCore models
+GET     /server/punishments/sync                  RequireServerKey  Active bans/mutes/gags
+GET     /server/punishments/check                 RequireServerKey  ?steamId64=
+GET     /server/punishments/check-ip              RequireServerKey  ?ip=
+POST    /server/punishments                       RequireServerKey  Create punishment
+POST    /server/punishments/revoke                RequireServerKey  Revoke punishment
+GET     /server/loadout/weapons/{steamId64}       RequireServerKey  ETag supported
+GET     /server/loadout/knives/{steamId64}        RequireServerKey  ETag supported
+GET     /server/loadout/gloves/{steamId64}        RequireServerKey  ETag supported
+GET     /server/loadout/agents/{steamId64}        RequireServerKey  ETag supported
+GET     /server/loadout/music-kit/{steamId64}     RequireServerKey  ETag supported
+GET     /server/loadout/pin/{steamId64}           RequireServerKey  ETag supported
+GET     /server/loadout/graffiti/{steamId64}      RequireServerKey  ETag supported
+POST    /server/loadout/stattrak                  RequireServerKey  Batch StatTrak kill increments
+
+WEBSOCKET BRIDGE
+----------------
+WS      /ws/cs2                                   3-Layer Telemetry Auth (DOMAIN_WS)
+                                                  In : server:catalog, server:identify, server:info, server:score
+                                                  Out: server:catalog, identified, error
