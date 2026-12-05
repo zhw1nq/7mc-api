@@ -5,6 +5,7 @@ pub mod domain_guard;
 pub mod error;
 pub mod extractors;
 pub mod middleware;
+pub mod permissions;
 pub mod proxy;
 pub mod rate_limit;
 pub mod response;

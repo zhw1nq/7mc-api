@@ -58,6 +58,11 @@ pub struct PlayerSyncCacheConfig {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct LoadoutCacheConfig {
+    pub ttl_secs: i64,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct CacheSettings {
     pub l1: L1CacheConfig,
     pub auth: AuthCacheConfig,
@@ -66,6 +71,7 @@ pub struct CacheSettings {
     pub faceit: FaceitCacheConfig,
     pub cs2: Cs2CacheConfig,
     pub player_sync: PlayerSyncCacheConfig,
+    pub loadout: LoadoutCacheConfig,
 }
 
 impl CacheSettings {
@@ -85,6 +91,7 @@ impl CacheSettings {
         let faceit = take_faceit(&mut sections)?;
         let cs2 = take_cs2(&mut sections)?;
         let player_sync = take_player_sync(&mut sections)?;
+        let loadout = take_loadout(&mut sections)?;
 
         if let Some(unknown) = sections.keys().next() {
             bail!("Unknown cache config section: [{unknown}]");
@@ -98,6 +105,7 @@ impl CacheSettings {
             faceit,
             cs2,
             player_sync,
+            loadout,
         })
     }
 }
@@ -260,6 +268,17 @@ fn take_player_sync(
         )?,
     };
     ensure_no_unknown_keys(&keys, "player_sync")?;
+    Ok(cfg)
+}
+
+fn take_loadout(
+    sections: &mut HashMap<String, HashMap<String, String>>,
+) -> Result<LoadoutCacheConfig> {
+    let mut keys = take_section(sections, "loadout")?;
+    let cfg = LoadoutCacheConfig {
+        ttl_secs: parse_int_field::<i64, _>(&mut keys, "loadout", "ttl_secs", "cache")?,
+    };
+    ensure_no_unknown_keys(&keys, "loadout")?;
     Ok(cfg)
 }
 

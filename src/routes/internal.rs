@@ -6,6 +6,7 @@ use crate::features::cs2_catalog::handler as cs2_handler;
 use crate::features::discord::handler as discord_handler;
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler as health_handler;
+use crate::features::loadout::handler as loadout_handler;
 use crate::features::modes::handler as modes_handler;
 use crate::features::servers::handler as servers_handler;
 use crate::features::steam::handler as steam_handler;
@@ -159,4 +160,49 @@ pub fn router(config: &AppConfig) -> OpenApiRouter<AppState> {
         .merge(modes_routes)
         .merge(servers_routes)
         .merge(admin_access_routes)
+        .merge(loadout_routes(config))
+}
+
+fn loadout_routes(config: &AppConfig) -> OpenApiRouter<AppState> {
+    let loadout_read_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(loadout_handler::get_internal_weapons))
+            .routes(routes!(loadout_handler::get_internal_knives))
+            .routes(routes!(loadout_handler::get_internal_gloves))
+            .routes(routes!(loadout_handler::get_internal_agents))
+            .routes(routes!(loadout_handler::get_internal_agent_patches))
+            .routes(routes!(loadout_handler::get_internal_music_kit))
+            .routes(routes!(loadout_handler::get_internal_pin))
+            .routes(routes!(loadout_handler::get_internal_graffiti)),
+        &config.rate_limits.internal.loadout_read,
+    );
+
+    let loadout_write_routes = apply_ip_rate_limit(
+        OpenApiRouter::new()
+            .routes(routes!(loadout_handler::put_internal_weapon))
+            .routes(routes!(loadout_handler::delete_internal_weapon))
+            .routes(routes!(
+                loadout_handler::post_internal_weapon_stattrak_reset
+            ))
+            .routes(routes!(loadout_handler::put_internal_knife))
+            .routes(routes!(loadout_handler::delete_internal_knife))
+            .routes(routes!(loadout_handler::post_internal_knife_stattrak_reset))
+            .routes(routes!(loadout_handler::put_internal_glove))
+            .routes(routes!(loadout_handler::delete_internal_glove))
+            .routes(routes!(loadout_handler::put_internal_agent))
+            .routes(routes!(loadout_handler::delete_internal_agent))
+            .routes(routes!(loadout_handler::put_internal_agent_patch))
+            .routes(routes!(loadout_handler::delete_internal_agent_patch))
+            .routes(routes!(loadout_handler::put_internal_music_kit))
+            .routes(routes!(loadout_handler::delete_internal_music_kit))
+            .routes(routes!(loadout_handler::put_internal_pin))
+            .routes(routes!(loadout_handler::delete_internal_pin))
+            .routes(routes!(loadout_handler::put_internal_graffiti))
+            .routes(routes!(loadout_handler::delete_internal_graffiti)),
+        &config.rate_limits.internal.loadout_write,
+    );
+
+    OpenApiRouter::new()
+        .merge(loadout_read_routes)
+        .merge(loadout_write_routes)
 }

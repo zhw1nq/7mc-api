@@ -13,6 +13,9 @@ use crate::infra::state::AppState;
 use crate::web::auth::{RequireAdmin, RequireServerKey};
 use crate::web::error::AppError;
 use crate::web::extractors::{AppPath, AppQuery, AppValid};
+use crate::web::permissions::{
+    WEB_ADMIN_ACCESS_MANAGE, WEB_ADMIN_ACCESS_READ, WEB_ADMIN_GROUP_MANAGE, WEB_ADMIN_GROUP_READ,
+};
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse, EmptyData};
 
 #[utoipa::path(
@@ -34,7 +37,7 @@ pub async fn list_admins(
     State(state): State<AppState>,
     AppQuery(query): AppQuery<QueryAdminDto>,
 ) -> Result<ApiJson<Vec<AdminResponse>>, AppError> {
-    admin.require(&["admin.access.read"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_READ])?;
     query
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -67,7 +70,7 @@ pub async fn create_admin(
     State(state): State<AppState>,
     AppValid(body): AppValid<CreateAdminRequest>,
 ) -> Result<ApiJson<AdminResponse>, AppError> {
-    admin.require(&["admin.access.manage"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_MANAGE])?;
     let data = state
         .admin_access
         .create_admin(body)
@@ -100,7 +103,7 @@ pub async fn get_admin(
     State(state): State<AppState>,
     AppPath(param): AppPath<AdminSteamIdParam>,
 ) -> Result<ApiJson<AdminResponse>, AppError> {
-    admin.require(&["admin.access.read"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_READ])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -138,7 +141,7 @@ pub async fn update_admin(
     AppPath(param): AppPath<AdminSteamIdParam>,
     AppValid(body): AppValid<UpdateAdminRequest>,
 ) -> Result<ApiJson<AdminResponse>, AppError> {
-    admin.require(&["admin.access.manage"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -174,7 +177,7 @@ pub async fn revoke_admin(
     State(state): State<AppState>,
     AppPath(param): AppPath<AdminSteamIdParam>,
 ) -> Result<ApiJson<EmptyData>, AppError> {
-    admin.require(&["admin.access.manage"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -207,7 +210,7 @@ pub async fn get_effective_access(
     State(state): State<AppState>,
     AppPath(param): AppPath<AdminSteamIdParam>,
 ) -> Result<ApiJson<Option<EffectiveAdminAccessResponse>>, AppError> {
-    admin.require(&["admin.access.read"])?;
+    admin.require(&[WEB_ADMIN_ACCESS_READ])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -242,7 +245,7 @@ pub async fn list_admin_groups(
     State(state): State<AppState>,
     AppQuery(query): AppQuery<QueryAdminDto>,
 ) -> Result<ApiJson<Vec<AdminGroupResponse>>, AppError> {
-    admin.require(&["admin.group.read"])?;
+    admin.require(&[WEB_ADMIN_GROUP_READ])?;
     query
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -277,7 +280,7 @@ pub async fn create_admin_group(
     State(state): State<AppState>,
     AppValid(body): AppValid<CreateAdminGroupRequest>,
 ) -> Result<ApiJson<AdminGroupResponse>, AppError> {
-    admin.require(&["admin.group.manage"])?;
+    admin.require(&[WEB_ADMIN_GROUP_MANAGE])?;
     let data = state
         .admin_access
         .create_group(body)
@@ -310,7 +313,7 @@ pub async fn get_admin_group(
     State(state): State<AppState>,
     AppPath(param): AppPath<AdminGroupSlugParam>,
 ) -> Result<ApiJson<AdminGroupResponse>, AppError> {
-    admin.require(&["admin.group.read"])?;
+    admin.require(&[WEB_ADMIN_GROUP_READ])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -349,7 +352,7 @@ pub async fn update_admin_group(
     AppPath(param): AppPath<AdminGroupSlugParam>,
     AppValid(body): AppValid<UpdateAdminGroupRequest>,
 ) -> Result<ApiJson<AdminGroupResponse>, AppError> {
-    admin.require(&["admin.group.manage"])?;
+    admin.require(&[WEB_ADMIN_GROUP_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -385,7 +388,7 @@ pub async fn delete_admin_group(
     State(state): State<AppState>,
     AppPath(param): AppPath<AdminGroupSlugParam>,
 ) -> Result<ApiJson<EmptyData>, AppError> {
-    admin.require(&["admin.group.manage"])?;
+    admin.require(&[WEB_ADMIN_GROUP_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;

@@ -180,7 +180,7 @@ impl VipcoreService {
         };
 
         Ok(Some(PlayerVipcoreModelsResponse {
-            steam_id: row.steam_id,
+            steam_id64: row.steam_id,
             ct,
             t,
             raw: PlayerVipcoreModelsRaw {
@@ -439,7 +439,7 @@ mod tests {
         assert!(serialized.contains("\"data\":null"));
 
         let populated = PlayerVipcoreModelsResponse {
-            steam_id: String::from("76561198028175941"),
+            steam_id64: String::from("76561198028175941"),
             ct: find_model_in_catalog(&sample_catalog(), "ellen_joe"),
             t: None,
             raw: PlayerVipcoreModelsRaw {
@@ -449,7 +449,7 @@ mod tests {
             last_selected_at: Utc.with_ymd_and_hms(2026, 10, 20, 0, 0, 0).single(),
         };
         let json = sonic_rs::to_string(&populated).expect("response should serialize");
-        assert!(json.contains("\"steamId\":\"76561198028175941\""));
+        assert!(json.contains("\"steamId64\":\"76561198028175941\""));
         assert!(json.contains("\"modelCt\":\"ellen_joe\""));
     }
 }

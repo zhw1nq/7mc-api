@@ -72,7 +72,8 @@ pub struct SteamDetailsData {
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SteamProfileData {
-    pub steam_id: String,
+    #[serde(rename = "steamId64")]
+    pub steam_id64: String,
     pub display_name: String,
     pub level: Option<u64>,
     pub xp: Option<u64>,

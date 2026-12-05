@@ -16,6 +16,7 @@ use crate::features::admin_access::repo::{
     self, NewAdminGroupRecord, NewAdminRecord, UpdateAdminGroupRecord, UpdateAdminRecord,
 };
 use crate::infra::redis::RedisStore;
+use crate::web::auth::ADMIN_EFFECTIVE_CACHE_PREFIX;
 use crate::web::response::PaginationMeta;
 
 const DEFAULT_IMMUNITY: u32 = 0;
@@ -23,7 +24,6 @@ const DEFAULT_PAGE: u64 = 1;
 const DEFAULT_LIMIT: u64 = 20;
 const DEFAULT_REVOKED_REASON: &str = "revoked";
 const UTC7_OFFSET_SECONDS: i32 = 7 * 3600;
-const ADMIN_EFFECTIVE_CACHE_PREFIX: &str = "admin:effective:";
 const MYSQL_TIMESTAMP_MIN_SECS: i64 = 1;
 const MYSQL_TIMESTAMP_MAX_SECS: i64 = 2_147_483_647;
 

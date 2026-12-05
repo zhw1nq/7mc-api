@@ -1,0 +1,40 @@
+CREATE TABLE IF NOT EXISTS `igame_knives` (
+    `id` VARCHAR(36) NOT NULL,
+    `steam_id64` VARCHAR(20) NOT NULL,
+    `team` TINYINT UNSIGNED NOT NULL,
+    `knife_defindex` SMALLINT UNSIGNED NOT NULL,
+    `is_active` BOOLEAN NOT NULL DEFAULT FALSE,
+    `paint_id` INT UNSIGNED NOT NULL DEFAULT 0,
+    `wear` DOUBLE NOT NULL DEFAULT 0.000001,
+    `seed` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    `nametag` VARCHAR(128) NULL,
+    `stattrak` BOOLEAN NOT NULL DEFAULT FALSE,
+    `stattrak_count` INT UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_igame_knives_owner_defindex` (`steam_id64`, `team`, `knife_defindex`),
+    KEY `IDX_igame_knives_active` (`steam_id64`, `team`, `is_active`),
+    CONSTRAINT `CHK_igame_knives_team` CHECK (`team` IN (2, 3)),
+    CONSTRAINT `CHK_igame_knives_wear` CHECK (`wear` >= 0 AND `wear` <= 1),
+    CONSTRAINT `CHK_igame_knives_seed` CHECK (`seed` <= 1000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `igame_gloves` (
+    `id` VARCHAR(36) NOT NULL,
+    `steam_id64` VARCHAR(20) NOT NULL,
+    `team` TINYINT UNSIGNED NOT NULL,
+    `glove_defindex` SMALLINT UNSIGNED NOT NULL,
+    `is_active` BOOLEAN NOT NULL DEFAULT FALSE,
+    `paint_id` INT UNSIGNED NOT NULL DEFAULT 0,
+    `wear` DOUBLE NOT NULL DEFAULT 0.000001,
+    `seed` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_igame_gloves_owner_defindex` (`steam_id64`, `team`, `glove_defindex`),
+    KEY `IDX_igame_gloves_active` (`steam_id64`, `team`, `is_active`),
+    CONSTRAINT `CHK_igame_gloves_team` CHECK (`team` IN (2, 3)),
+    CONSTRAINT `CHK_igame_gloves_wear` CHECK (`wear` >= 0 AND `wear` <= 1),
+    CONSTRAINT `CHK_igame_gloves_seed` CHECK (`seed` <= 1000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,6 +1,6 @@
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 
@@ -83,17 +83,12 @@ fn build_png_response(
     req_headers: &HeaderMap,
     avatar: &NormalizedAvatar,
 ) -> Result<Response, AppError> {
-    let base_cache = state
+    let cache_header = state
         .config
         .cache_control
         .media
         .player_avatar
         .header_value();
-    let cache_header = if state.config.cache_control.media.player_avatar.enabled {
-        format!("{base_cache}, immutable")
-    } else {
-        base_cache
-    };
     let etag_value = format!("\"{}\"", avatar.sha256);
 
     if let Some(if_none_match) = req_headers.get(IF_NONE_MATCH).and_then(|v| v.to_str().ok())
@@ -103,6 +98,7 @@ fn build_png_response(
             .status(StatusCode::NOT_MODIFIED)
             .header(CACHE_CONTROL, &cache_header)
             .header(ETAG, &etag_value)
+            .header(VARY, "api-server-key")
             .body(Body::empty())
             .map_err(|err| AppError::Internal(anyhow::anyhow!(err)));
     }
@@ -113,6 +109,7 @@ fn build_png_response(
         .header(CONTENT_LENGTH, avatar.bytes.len().to_string())
         .header(CACHE_CONTROL, cache_header)
         .header(ETAG, etag_value)
+        .header(VARY, "api-server-key")
         .header("x-avatar-source", avatar.source)
         .header("x-image-width", AVATAR_WIDTH.to_string())
         .header("x-image-height", AVATAR_HEIGHT.to_string())

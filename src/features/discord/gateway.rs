@@ -3,12 +3,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use moka::future::Cache;
+use serde::Deserialize;
+use serde_json::Value;
 use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
 use twilight_gateway::{
     CloseFrame, ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _,
+    error::ReceiveMessageErrorType,
 };
-use twilight_model::gateway::payload::incoming::GuildCreate;
 use twilight_model::gateway::payload::outgoing::{
     RequestGuildMembers, update_presence::UpdatePresencePayload,
 };
@@ -118,10 +120,8 @@ impl DiscordGateway {
         };
         let mut shard = Shard::with_config(ShardId::ONE, builder.build());
 
-        let wanted = EventTypeFlags::READY
-            | EventTypeFlags::GUILD_CREATE
-            | EventTypeFlags::MEMBER_CHUNK
-            | EventTypeFlags::PRESENCE_UPDATE;
+        let wanted =
+            EventTypeFlags::READY | EventTypeFlags::MEMBER_CHUNK | EventTypeFlags::PRESENCE_UPDATE;
 
         loop {
             tokio::select! {
@@ -147,9 +147,14 @@ impl DiscordGateway {
                                 request_guild_members(&shard, guild_id);
                             }
                         }
-                        Err(err) => {
-                            tracing::warn!(error = %err, "Discord Gateway receive error");
-                        }
+                        Err(err) => match err.kind() {
+                            ReceiveMessageErrorType::Deserializing { event } => {
+                                self.handle_deserializing_fallback(event).await;
+                            }
+                            _ => {
+                                tracing::warn!(error = %err, "Discord Gateway receive error");
+                            }
+                        },
                     }
                 }
             }
@@ -164,19 +169,11 @@ impl DiscordGateway {
         target_guild_id: Option<Id<GuildMarker>>,
     ) -> Option<Id<GuildMarker>> {
         match event {
-            Event::Ready(_) => {
+            Event::Ready(ready) => {
                 self.connected.store(true, Ordering::Release);
                 self.reconnect_attempts.store(0, Ordering::Release);
                 tracing::info!("Discord Bot Gateway READY");
-                target_guild_id
-            }
-            Event::GuildCreate(guild_create) => {
-                if let GuildCreate::Available(guild) = *guild_create {
-                    self.cache_presences(&guild.presences).await;
-                    Some(guild.id)
-                } else {
-                    None
-                }
+                target_guild_id.or_else(|| ready.guilds.first().map(|g| g.id))
             }
             Event::MemberChunk(chunk) => {
                 self.cache_presences(&chunk.presences).await;
@@ -204,6 +201,167 @@ impl DiscordGateway {
                 .insert(user_id, map_twilight_presence(presence))
                 .await;
         }
+    }
+
+    async fn handle_deserializing_fallback(&self, raw_event: &str) {
+        let Ok(dispatch) = serde_json::from_str::<LenientGatewayDispatch>(raw_event) else {
+            tracing::warn!("Discord Gateway dispatch could not be parsed");
+            return;
+        };
+        let Some(data) = dispatch.d else {
+            return;
+        };
+
+        match dispatch.t.as_deref() {
+            Some("PRESENCE_UPDATE") => match serde_json::from_value::<LenientPresence>(data) {
+                Ok(presence) => {
+                    let user_id = presence.user.id.clone();
+                    let mapped = map_lenient_presence(presence);
+                    self.presence_cache.insert(user_id, mapped).await;
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "Failed to parse Discord PRESENCE_UPDATE");
+                }
+            },
+            Some("GUILD_MEMBERS_CHUNK") => {
+                match serde_json::from_value::<LenientMemberChunk>(data) {
+                    Ok(chunk) => {
+                        for presence in chunk.presences {
+                            let user_id = presence.user.id.clone();
+                            self.presence_cache
+                                .insert(user_id, map_lenient_presence(presence))
+                                .await;
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!(error = %err, "Failed to parse Discord GUILD_MEMBERS_CHUNK");
+                    }
+                }
+            }
+            event_type => {
+                tracing::debug!(?event_type, "Skipped unsupported Discord Gateway event");
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct LenientGatewayDispatch {
+    t: Option<String>,
+    d: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct LenientMemberChunk {
+    #[serde(default)]
+    presences: Vec<LenientPresence>,
+}
+
+#[derive(Deserialize)]
+struct LenientPresenceUser {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct LenientClientStatus {
+    desktop: Option<String>,
+    mobile: Option<String>,
+    web: Option<String>,
+    embedded: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LenientActivityTimestamps {
+    start: Option<u64>,
+    end: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct LenientActivityAssets {
+    large_image: Option<String>,
+    large_text: Option<String>,
+    small_image: Option<String>,
+    small_text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LenientActivityEmoji {
+    id: Option<Value>,
+    name: Option<String>,
+    animated: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct LenientActivity {
+    id: Option<String>,
+    name: String,
+    #[serde(rename = "type")]
+    kind: u8,
+    state: Option<String>,
+    details: Option<String>,
+    created_at: Option<u64>,
+    timestamps: Option<LenientActivityTimestamps>,
+    assets: Option<LenientActivityAssets>,
+    emoji: Option<LenientActivityEmoji>,
+}
+
+#[derive(Deserialize)]
+struct LenientPresence {
+    user: LenientPresenceUser,
+    status: String,
+    client_status: Option<LenientClientStatus>,
+    #[serde(default)]
+    activities: Vec<LenientActivity>,
+}
+
+fn value_id_to_string(val: Value) -> Option<String> {
+    match val {
+        Value::String(s) => Some(s),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn map_lenient_presence(presence: LenientPresence) -> DiscordPresence {
+    let client_status = presence.client_status.map(|cs| DiscordClientStatus {
+        desktop: cs.desktop,
+        mobile: cs.mobile,
+        web: cs.web,
+        embedded: cs.embedded,
+    });
+
+    let activities = presence
+        .activities
+        .into_iter()
+        .map(|act| DiscordActivity {
+            id: act.id,
+            name: act.name,
+            kind: act.kind,
+            state: act.state,
+            details: act.details,
+            created_at: act.created_at,
+            timestamps: act.timestamps.map(|ts| DiscordActivityTimestamps {
+                start: ts.start,
+                end: ts.end,
+            }),
+            assets: act.assets.map(|assets| DiscordActivityAssets {
+                large_image: assets.large_image,
+                large_text: assets.large_text,
+                small_image: assets.small_image,
+                small_text: assets.small_text,
+            }),
+            emoji: act.emoji.map(|emoji| DiscordActivityEmoji {
+                id: emoji.id.and_then(value_id_to_string),
+                name: emoji.name,
+                animated: emoji.animated,
+            }),
+        })
+        .collect();
+
+    DiscordPresence {
+        status: presence.status,
+        client_status,
+        activities,
     }
 }
 
@@ -297,5 +455,61 @@ fn map_twilight_activity(act: &Activity) -> DiscordActivity {
             name: Some(emoji.name.clone()),
             animated: emoji.animated,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_gateway() -> DiscordGateway {
+        let settings = DiscordSettings {
+            selfbot_token: None,
+            bot_token: None,
+            guild_id: None,
+            gateway_enabled: false,
+            api_base_url: "https://discord.com/api/v9",
+            cdn_base_url: "https://cdn.discordapp.com",
+            local_concurrency: 1,
+            global_concurrency: 1,
+            semaphore_ttl_secs: 10,
+            request_timeout_ms: 1000,
+            max_retries: 0,
+            retry_base_delay_ms: 100,
+            circuit_breaker_threshold: 5,
+            circuit_breaker_cooldown_ms: 1000,
+        };
+        DiscordGateway::new(settings, 10)
+    }
+
+    #[tokio::test]
+    async fn lenient_presence_fallback_handles_zero_application_id() {
+        let gateway = test_gateway();
+        let raw = r#"{"t":"PRESENCE_UPDATE","s":1364,"op":0,"d":{"user":{"id":"546724031525683225"},"status":"online","processed_at_timestamp":0,"guild_id":"881102987920015420","client_status":{"mobile":"idle","desktop":"online"},"activities":[{"type":0,"timestamps":{"start":1796317200028},"session_id":"2acc294ed84f6d237734f4886ed4de74","official_game_id":null,"name":"wony","id":"326a6c273c86cb7b","flags":1,"details":"<3","created_at":1796391532005,"content_classification":{"loaded":true,"data":null},"assets":{"small_url":"https://example.com/small.gif","small_text":"wony screams","small_image":"mp:external/abc","large_url":"https://example.com/large.gif","large_text":"wony","large_image":"mp:external/def"},"application_id":0}]}}"#;
+
+        gateway.handle_deserializing_fallback(raw).await;
+
+        let cached = gateway
+            .get_presence("546724031525683225")
+            .await
+            .expect("presence should be cached");
+        assert_eq!(cached.status, "online");
+        assert_eq!(
+            cached
+                .client_status
+                .as_ref()
+                .and_then(|c| c.desktop.as_deref()),
+            Some("online")
+        );
+        assert_eq!(
+            cached
+                .client_status
+                .as_ref()
+                .and_then(|c| c.mobile.as_deref()),
+            Some("idle")
+        );
+        assert_eq!(cached.activities.len(), 1);
+        assert_eq!(cached.activities[0].name, "wony");
+        assert_eq!(cached.activities[0].details.as_deref(), Some("<3"));
     }
 }

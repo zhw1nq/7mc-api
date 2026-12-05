@@ -14,6 +14,7 @@ use crate::features::faceit::service::FaceitServiceError;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireApiKey, RequireJwt, RequireServerKey};
 use crate::web::error::AppError;
+use crate::web::permissions::{API_FACEIT_AVATAR_READ, API_FACEIT_PROFILE_READ};
 use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
@@ -36,9 +37,7 @@ pub async fn get_basic_faceit(
     Path(param): Path<FaceitLookupParam>,
 ) -> Result<ApiJson<BasicFaceitData>, AppError> {
     let identifier = validate_identifier(&param)?;
-    let data = state
-        .faceit
-        .get_basic_faceit(&identifier)
+    let data = Box::pin(state.faceit.get_basic_faceit(&identifier))
         .await
         .map_err(|err| map_faceit_error(err, &identifier))?;
 
@@ -127,7 +126,7 @@ pub async fn get_public_faceit_profile(
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
 ) -> Result<ApiJson<FaceitLookupResult>, AppError> {
-    api_key.require(&["faceit:profile:read"])?;
+    api_key.require(&[API_FACEIT_PROFILE_READ])?;
     let identifier = validate_identifier(&param)?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/faceit/avatar");
@@ -161,7 +160,7 @@ pub async fn get_public_faceit_avatar(
     Path(param): Path<FaceitLookupParam>,
     Query(query): Query<FaceitAvatarQuery>,
 ) -> Result<Response, AppError> {
-    api_key.require(&["faceit:avatar:read"])?;
+    api_key.require(&[API_FACEIT_AVATAR_READ])?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/faceit/avatar");
     Box::pin(serve_avatar(&state, &param, &query, &proxy_prefix)).await
@@ -212,8 +211,8 @@ pub async fn post_server_faceit_batch_lookup(
     Json(payload): Json<FaceitBatchLookupRequest>,
 ) -> Result<ApiJson<BTreeMap<String, FaceitGameServerPlayerSummary>>, AppError> {
     let normalized = FaceitBatchLookupRequest {
-        steam_ids: payload
-            .steam_ids
+        steam_id64s: payload
+            .steam_id64s
             .into_iter()
             .map(|id| id.trim().to_owned())
             .collect(),
@@ -224,7 +223,7 @@ pub async fn post_server_faceit_batch_lookup(
 
     let data = state
         .faceit
-        .get_batch_game_server_summary(&normalized.steam_ids)
+        .get_batch_game_server_summary(&normalized.steam_id64s)
         .await
         .map_err(|err| map_faceit_error(err, "batch"))?;
 

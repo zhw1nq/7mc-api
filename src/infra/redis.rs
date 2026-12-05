@@ -115,6 +115,35 @@ impl RedisStore {
         }
     }
 
+    pub async fn set_if_absent(
+        &self,
+        key: &str,
+        value: &str,
+        ttl_secs: i64,
+    ) -> Result<bool, RedisUnavailable> {
+        if !self.pool.is_connected() {
+            return Err(RedisUnavailable);
+        }
+        let full_key = self.prefixed(key);
+        match self
+            .pool
+            .set::<Option<String>, _, _>(
+                full_key,
+                value,
+                Some(Expiration::EX(ttl_secs.max(1))),
+                Some(SetOptions::NX),
+                false,
+            )
+            .await
+        {
+            Ok(resp) => Ok(resp.is_some()),
+            Err(err) => {
+                tracing::warn!(error = %err, key, "Redis conditional NX write failed");
+                Err(RedisUnavailable)
+            }
+        }
+    }
+
     pub async fn set_json_persistent<T: Serialize + Sync>(&self, key: &str, value: &T) {
         self.write_json(key, value, None).await;
     }

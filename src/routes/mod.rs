@@ -121,8 +121,11 @@ pub fn build_router(state: AppState, cs2_bridge_layer: Option<SocketIoLayer>) ->
                 header::AUTHORIZATION,
                 header::CONTENT_TYPE,
                 header::ACCEPT,
+                header::IF_MATCH,
+                header::IF_NONE_MATCH,
                 HeaderName::from_static("x-api-key"),
             ])
+            .expose_headers([header::ETAG])
             .allow_credentials(true);
         router.layer(cors)
     } else {

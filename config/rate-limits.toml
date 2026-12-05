@@ -97,3 +97,13 @@ burst_size = 100
 enabled = true
 per_second = 20
 burst_size = 60
+
+[internal.loadout_read]
+enabled = true
+per_second = 30
+burst_size = 90
+
+[internal.loadout_write]
+enabled = true
+per_second = 10
+burst_size = 30

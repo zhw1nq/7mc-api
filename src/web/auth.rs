@@ -13,6 +13,8 @@ use crate::infra::state::AppState;
 use crate::web::dev_skip;
 use crate::web::error::AppError;
 
+pub const ADMIN_EFFECTIVE_CACHE_PREFIX: &str = "admin:effective:v2:";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ApiKeyPrincipal {
     pub id: String,
@@ -121,21 +123,46 @@ impl FromRequestParts<AppState> for RequireJwt {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        if dev_skip::is_auth_skipped(&state.config) {
-            return Ok(Self(None));
-        }
-
-        let header = parts
+        let token = parts
             .headers
             .get(AUTHORIZATION)
             .and_then(|val| val.to_str().ok())
+            .and_then(|header| header.strip_prefix("Bearer "))
+            .map(str::trim)
+            .filter(|val| !val.is_empty());
+
+        if dev_skip::is_auth_skipped(&state.config) && token.is_none() {
+            return Ok(Self(None));
+        }
+
+        let token = token
             .ok_or_else(|| AppError::Unauthorized(String::from("Missing authorization token")))?;
 
-        let token = header
-            .strip_prefix("Bearer ")
+        let claims = verify_jwt_claims(state, token).await?;
+        Ok(Self(Some(claims)))
+    }
+}
+
+pub struct OptionalJwt(pub Option<JwtClaims>);
+
+impl FromRequestParts<AppState> for OptionalJwt {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let token = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|val| val.to_str().ok())
+            .and_then(|header| header.strip_prefix("Bearer "))
             .map(str::trim)
-            .filter(|val| !val.is_empty())
-            .ok_or_else(|| AppError::Unauthorized(String::from("Missing authorization token")))?;
+            .filter(|val| !val.is_empty());
+
+        let Some(token) = token else {
+            return Ok(Self(None));
+        };
 
         let claims = verify_jwt_claims(state, token).await?;
         Ok(Self(Some(claims)))
@@ -472,7 +499,7 @@ async fn resolve_admin_principal(
         });
     }
 
-    let cache_key = format!("admin:effective:{}", claims.sub);
+    let cache_key = format!("{ADMIN_EFFECTIVE_CACHE_PREFIX}{}", claims.sub);
     if let Some(cached) = load_cached_json::<AdminPrincipal>(state, &cache_key).await {
         if let Some(expires_at) = cached.expires_at
             && expires_at <= Utc::now()
@@ -636,27 +663,38 @@ mod tests {
 
     #[test]
     fn scope_matcher_handles_colons_dots_and_wildcards() {
-        assert!(match_scope("*", "steam:profile:read"));
-        assert!(match_scope("steam:*", "steam:profile:read"));
-        assert!(match_scope("steam.*", "steam.profile.read"));
-        assert!(match_scope("steam:profile:*", "steam:profile:read"));
-        assert!(match_scope("cs2.*.read", "cs2.data.read"));
-        assert!(!match_scope("cs2.*.read", "cs2.cache.invalidate"));
-        assert!(!match_scope("cs2.*", "cs2"));
-        assert!(!match_scope("steam:avatar:read", "steam:profile:read"));
-        assert!(!match_scope("steam:profile:read", "steam:profile"));
+        assert!(match_scope("*", "api:steam:profile:read"));
+        assert!(match_scope("api:*", "api:steam:profile:read"));
+        assert!(match_scope("api:steam:*", "api:steam:profile:read"));
+        assert!(match_scope("web.*", "web.admin.servers.rcon"));
+        assert!(match_scope("web.admin.*", "web.admin.cs2.data.sync"));
+        assert!(match_scope(
+            "web.admin.cs2.*.read",
+            "web.admin.cs2.data.read"
+        ));
+        assert!(!match_scope(
+            "web.admin.cs2.*.read",
+            "web.admin.cs2.cache.invalidate"
+        ));
+        assert!(!match_scope("web.admin.*", "web.svip.perk"));
+        assert!(!match_scope("web.admin.*", "web.admin"));
+        assert!(!match_scope(
+            "api:steam:avatar:read",
+            "api:steam:profile:read"
+        ));
+        assert!(!match_scope("steam:profile:read", "api:steam:profile:read"));
     }
 
     #[test]
     fn has_permission_checks_all_required_entries() {
         let scopes = vec![
-            String::from("steam:*"),
-            String::from("discord:profile:read"),
+            String::from("api:steam:*"),
+            String::from("api:discord:profile:read"),
         ];
-        assert!(has_permission(&scopes, &["steam:profile:read"]));
+        assert!(has_permission(&scopes, &["api:steam:profile:read"]));
         assert!(!has_permission(
             &scopes,
-            &["steam:profile:read", "faceit:profile:read"]
+            &["api:steam:profile:read", "api:faceit:profile:read"]
         ));
     }
 

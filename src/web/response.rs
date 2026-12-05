@@ -65,6 +65,7 @@ pub struct ApiJson<T> {
     pub data: Option<T>,
     pub meta: Option<PaginationMeta>,
     pub cache_control: Option<String>,
+    pub etag: Option<String>,
 }
 
 impl ApiJson<EmptyData> {
@@ -75,6 +76,7 @@ impl ApiJson<EmptyData> {
             data: None,
             meta: None,
             cache_control: None,
+            etag: None,
         }
     }
 
@@ -85,6 +87,18 @@ impl ApiJson<EmptyData> {
             data: None,
             meta: None,
             cache_control: None,
+            etag: None,
+        }
+    }
+
+    pub fn not_modified(etag: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_MODIFIED,
+            message: String::new(),
+            data: None,
+            meta: None,
+            cache_control: None,
+            etag: Some(etag.into()),
         }
     }
 }
@@ -97,6 +111,7 @@ impl<T> ApiJson<T> {
             data: Some(data),
             meta: None,
             cache_control: None,
+            etag: None,
         }
     }
 
@@ -107,6 +122,7 @@ impl<T> ApiJson<T> {
             data: Some(data),
             meta: None,
             cache_control: None,
+            etag: None,
         }
     }
 
@@ -120,6 +136,23 @@ impl<T> ApiJson<T> {
     pub fn with_cache(mut self, policy: &CacheControlPolicy) -> Self {
         self.cache_control = Some(policy.header_value());
         self
+    }
+
+    #[must_use]
+    pub fn with_etag(mut self, etag: impl Into<String>) -> Self {
+        self.etag = Some(etag.into());
+        self
+    }
+
+    pub fn not_modified_with_etag(etag: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_MODIFIED,
+            message: String::new(),
+            data: None,
+            meta: None,
+            cache_control: None,
+            etag: Some(etag.into()),
+        }
     }
 }
 
@@ -147,13 +180,19 @@ impl ApiRawJson {
     }
 }
 
-impl<T> IntoResponse for ApiJson<T>
+impl<T> ApiJson<T>
 where
     T: Serialize,
 {
-    fn into_response(self) -> Response {
+    fn build_response(self) -> Response {
         if self.status == StatusCode::NO_CONTENT {
             return StatusCode::NO_CONTENT.into_response();
+        }
+        if self.status == StatusCode::NOT_MODIFIED {
+            let mut res = StatusCode::NOT_MODIFIED.into_response();
+            attach_etag(&mut res, self.etag.as_deref());
+            attach_cache_control(&mut res, self.cache_control.as_deref());
+            return res;
         }
 
         let envelope = ApiResponse {
@@ -175,6 +214,7 @@ where
                     bytes,
                 )
                     .into_response();
+                attach_etag(&mut res, self.etag.as_deref());
                 attach_cache_control(&mut res, self.cache_control.as_deref());
                 res
             }
@@ -183,6 +223,15 @@ where
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
+    }
+}
+
+impl<T> IntoResponse for ApiJson<T>
+where
+    T: Serialize,
+{
+    fn into_response(self) -> Response {
+        self.build_response()
     }
 }
 
@@ -233,5 +282,13 @@ fn attach_cache_control(res: &mut Response, cache_control: Option<&str>) {
         && let Ok(val) = header::HeaderValue::from_str(cc)
     {
         res.headers_mut().insert(header::CACHE_CONTROL, val);
+    }
+}
+
+fn attach_etag(res: &mut Response, etag: Option<&str>) {
+    if let Some(tag) = etag
+        && let Ok(val) = header::HeaderValue::from_str(tag)
+    {
+        res.headers_mut().insert(header::ETAG, val);
     }
 }
