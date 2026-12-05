@@ -8,9 +8,10 @@ use crate::features::modes::dto::{
 };
 use crate::features::modes::service::ModesServiceError;
 use crate::infra::state::AppState;
-use crate::web::auth::{RequireAdmin, RequireJwt};
+use crate::web::auth::RequireAdmin;
 use crate::web::error::AppError;
 use crate::web::extractors::{AppPath, AppQuery, AppValid};
+use crate::web::permissions::WEB_ADMIN_MODES_MANAGE;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse, EmptyData};
 
 #[utoipa::path(
@@ -27,7 +28,6 @@ use crate::web::response::{ApiFieldError, ApiJson, ApiResponse, EmptyData};
     )
 )]
 pub async fn list_modes(
-    _jwt: RequireJwt,
     State(state): State<AppState>,
     AppQuery(query): AppQuery<QueryServerGroup>,
 ) -> Result<ApiJson<Vec<ServerGroupResponse>>, AppError> {
@@ -61,7 +61,6 @@ pub async fn list_modes(
     )
 )]
 pub async fn get_mode_by_id(
-    _jwt: RequireJwt,
     State(state): State<AppState>,
     AppPath(param): AppPath<ModeIdParam>,
 ) -> Result<ApiJson<ServerGroupResponse>, AppError> {
@@ -100,7 +99,7 @@ pub async fn create_mode(
     State(state): State<AppState>,
     AppValid(body): AppValid<CreateServerGroupRequest>,
 ) -> Result<ApiJson<ServerGroupResponse>, AppError> {
-    admin.require(&["modes.manage"])?;
+    admin.require(&[WEB_ADMIN_MODES_MANAGE])?;
     let data = state.modes.create(body).await.map_err(map_modes_error)?;
     Ok(ApiJson::with_status(
         StatusCode::CREATED,
@@ -132,7 +131,7 @@ pub async fn update_mode(
     AppPath(param): AppPath<ModeIdParam>,
     AppValid(body): AppValid<UpdateServerGroupRequest>,
 ) -> Result<ApiJson<ServerGroupResponse>, AppError> {
-    admin.require(&["modes.manage"])?;
+    admin.require(&[WEB_ADMIN_MODES_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -168,7 +167,7 @@ pub async fn delete_mode(
     State(state): State<AppState>,
     AppPath(param): AppPath<ModeIdParam>,
 ) -> Result<ApiJson<EmptyData>, AppError> {
-    admin.require(&["modes.manage"])?;
+    admin.require(&[WEB_ADMIN_MODES_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;

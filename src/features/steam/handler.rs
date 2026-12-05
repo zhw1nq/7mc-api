@@ -9,6 +9,7 @@ use crate::features::steam::service::SteamServiceError;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireApiKey, RequireJwt};
 use crate::web::error::AppError;
+use crate::web::permissions::{API_STEAM_AVATAR_READ, API_STEAM_PROFILE_READ};
 use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
@@ -116,7 +117,7 @@ pub async fn get_public_steam_profile(
     State(state): State<AppState>,
     Path(param): Path<SteamLookupParam>,
 ) -> Result<ApiJson<SteamLookupData>, AppError> {
-    api_key.require(&["steam:profile:read"])?;
+    api_key.require(&[API_STEAM_PROFILE_READ])?;
     let identifier = validate_identifier(&param)?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/steam/avatar");
@@ -150,7 +151,7 @@ pub async fn get_public_steam_avatar(
     Path(param): Path<SteamLookupParam>,
     Query(query): Query<SteamAvatarQuery>,
 ) -> Result<Response, AppError> {
-    api_key.require(&["steam:avatar:read"])?;
+    api_key.require(&[API_STEAM_AVATAR_READ])?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/steam/avatar");
     serve_avatar(&state, &param, &query, &proxy_prefix).await

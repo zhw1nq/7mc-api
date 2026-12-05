@@ -1,0 +1,20 @@
+pub const WEB_ADMIN_ACCESS_READ: &str = "web.admin.access.read";
+pub const WEB_ADMIN_ACCESS_MANAGE: &str = "web.admin.access.manage";
+pub const WEB_ADMIN_GROUP_READ: &str = "web.admin.group.read";
+pub const WEB_ADMIN_GROUP_MANAGE: &str = "web.admin.group.manage";
+pub const WEB_ADMIN_CS2_DATA_READ: &str = "web.admin.cs2.data.read";
+pub const WEB_ADMIN_CS2_DATA_SYNC: &str = "web.admin.cs2.data.sync";
+pub const WEB_ADMIN_CS2_CACHE_INVALIDATE: &str = "web.admin.cs2.cache.invalidate";
+pub const WEB_ADMIN_DISCORD_GATEWAY_READ: &str = "web.admin.discord.gateway.read";
+pub const WEB_ADMIN_MODES_MANAGE: &str = "web.admin.modes.manage";
+pub const WEB_ADMIN_SERVERS_READ: &str = "web.admin.servers.read";
+pub const WEB_ADMIN_SERVERS_MANAGE: &str = "web.admin.servers.manage";
+pub const WEB_ADMIN_SERVERS_RCON: &str = "web.admin.servers.rcon";
+pub const WEB_ADMIN_VIPCORE_CACHE_INVALIDATE: &str = "web.admin.vipcore.cache.invalidate";
+
+pub const API_STEAM_PROFILE_READ: &str = "api:steam:profile:read";
+pub const API_STEAM_AVATAR_READ: &str = "api:steam:avatar:read";
+pub const API_DISCORD_PROFILE_READ: &str = "api:discord:profile:read";
+pub const API_DISCORD_AVATAR_READ: &str = "api:discord:avatar:read";
+pub const API_FACEIT_PROFILE_READ: &str = "api:faceit:profile:read";
+pub const API_FACEIT_AVATAR_READ: &str = "api:faceit:avatar:read";

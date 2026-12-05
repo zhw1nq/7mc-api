@@ -12,8 +12,11 @@ use crate::features::cs2_catalog::dto::{
 };
 use crate::features::cs2_catalog::service::Cs2ServiceError;
 use crate::infra::state::AppState;
-use crate::web::auth::RequireAdmin;
+use crate::web::auth::{RequireAdmin, RequireJwt, has_admin_permission_if_jwt};
 use crate::web::error::AppError;
+use crate::web::permissions::{
+    WEB_ADMIN_CS2_CACHE_INVALIDATE, WEB_ADMIN_CS2_DATA_READ, WEB_ADMIN_CS2_DATA_SYNC,
+};
 use crate::web::response::{ApiFieldError, ApiJson, ApiRawJson, ApiResponse};
 
 #[utoipa::path(
@@ -30,7 +33,7 @@ pub async fn get_cs2_status(
     admin: RequireAdmin,
     State(state): State<AppState>,
 ) -> Result<ApiJson<Cs2StatusResponse>, AppError> {
-    admin.require(&["cs2.data.read"])?;
+    admin.require(&[WEB_ADMIN_CS2_DATA_READ])?;
     let status = state.cs2_catalog.get_status().await;
     Ok(ApiJson::ok(status).with_cache(&state.config.cache_control.json.cs2_admin))
 }
@@ -46,10 +49,9 @@ pub async fn get_cs2_status(
     )
 )]
 pub async fn get_cs2_languages(
-    admin: RequireAdmin,
+    _jwt: RequireJwt,
     State(state): State<AppState>,
 ) -> Result<ApiJson<Cs2LanguagesResponse>, AppError> {
-    admin.require(&["cs2.data.read"])?;
     let data = state.cs2_catalog.get_supported_languages();
     Ok(ApiJson::ok(data).with_cache(&state.config.cache_control.json.cs2_catalog))
 }
@@ -71,7 +73,7 @@ pub async fn sync_cs2_languages(
     State(state): State<AppState>,
     Json(body): Json<Cs2SyncRequest>,
 ) -> Result<ApiJson<Cs2SyncJobStatus>, AppError> {
-    admin.require(&["cs2.data.sync"])?;
+    admin.require(&[WEB_ADMIN_CS2_DATA_SYNC])?;
     body.validate().map_err(|err| map_validation_errors(&err))?;
     let languages = resolve_sync_languages(body.languages.as_deref())?;
     let job = state.cs2_catalog.trigger_sync(languages).await;
@@ -100,7 +102,7 @@ pub async fn purge_cs2_cache(
     State(state): State<AppState>,
     Query(query): Query<Cs2PurgeQuery>,
 ) -> Result<ApiJson<Cs2PurgeResponse>, AppError> {
-    admin.require(&["cs2.cache.invalidate"])?;
+    admin.require(&[WEB_ADMIN_CS2_CACHE_INVALIDATE])?;
     query
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -127,12 +129,11 @@ pub async fn purge_cs2_cache(
     )
 )]
 pub async fn get_cs2_item_by_id(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2ItemParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<ApiJson<Value>, AppError> {
-    admin.require(&["cs2.data.read"])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -142,7 +143,7 @@ pub async fn get_cs2_item_by_id(
     let language = parse_language(&param.language)?;
     let refresh = parse_refresh_flag(query.refresh.as_deref())?;
     if refresh {
-        admin.require(&["cs2.data.sync"])?;
+        require_refresh_permission(&state, &jwt).await?;
     }
     let item = state
         .cs2_catalog
@@ -161,13 +162,12 @@ pub async fn get_cs2_item_by_id(
     responses((status = 200, description = "CS2 skins retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_skins(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(&admin, &state, &param.language, Cs2Category::Skins, &query).await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Skins, &query).await
 }
 
 #[utoipa::path(
@@ -178,14 +178,13 @@ pub async fn get_cs2_skins(
     responses((status = 200, description = "CS2 skins (not grouped) retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_skins_not_grouped(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::SkinsNotGrouped,
@@ -202,20 +201,12 @@ pub async fn get_cs2_skins_not_grouped(
     responses((status = 200, description = "CS2 stickers retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_stickers(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(
-        &admin,
-        &state,
-        &param.language,
-        Cs2Category::Stickers,
-        &query,
-    )
-    .await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Stickers, &query).await
 }
 
 #[utoipa::path(
@@ -226,14 +217,13 @@ pub async fn get_cs2_stickers(
     responses((status = 200, description = "CS2 sticker slabs retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_sticker_slabs(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::StickerSlabs,
@@ -250,14 +240,13 @@ pub async fn get_cs2_sticker_slabs(
     responses((status = 200, description = "CS2 keychains retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_keychains(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::Keychains,
@@ -274,14 +263,13 @@ pub async fn get_cs2_keychains(
     responses((status = 200, description = "CS2 collections retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_collections(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::Collections,
@@ -298,13 +286,12 @@ pub async fn get_cs2_collections(
     responses((status = 200, description = "CS2 crates retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_crates(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(&admin, &state, &param.language, Cs2Category::Crates, &query).await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Crates, &query).await
 }
 
 #[utoipa::path(
@@ -315,13 +302,12 @@ pub async fn get_cs2_crates(
     responses((status = 200, description = "CS2 keys retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_keys(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(&admin, &state, &param.language, Cs2Category::Keys, &query).await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Keys, &query).await
 }
 
 #[utoipa::path(
@@ -332,14 +318,13 @@ pub async fn get_cs2_keys(
     responses((status = 200, description = "CS2 collectibles retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_collectibles(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::Collectibles,
@@ -356,13 +341,12 @@ pub async fn get_cs2_collectibles(
     responses((status = 200, description = "CS2 agents retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_agents(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(&admin, &state, &param.language, Cs2Category::Agents, &query).await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Agents, &query).await
 }
 
 #[utoipa::path(
@@ -373,20 +357,12 @@ pub async fn get_cs2_agents(
     responses((status = 200, description = "CS2 patches retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_patches(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(
-        &admin,
-        &state,
-        &param.language,
-        Cs2Category::Patches,
-        &query,
-    )
-    .await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Patches, &query).await
 }
 
 #[utoipa::path(
@@ -397,20 +373,12 @@ pub async fn get_cs2_patches(
     responses((status = 200, description = "CS2 graffiti retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_graffiti(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(
-        &admin,
-        &state,
-        &param.language,
-        Cs2Category::Graffiti,
-        &query,
-    )
-    .await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Graffiti, &query).await
 }
 
 #[utoipa::path(
@@ -421,14 +389,13 @@ pub async fn get_cs2_graffiti(
     responses((status = 200, description = "CS2 music kits retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_music_kits(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::MusicKits,
@@ -445,14 +412,13 @@ pub async fn get_cs2_music_kits(
     responses((status = 200, description = "CS2 base weapons retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_base_weapons(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::BaseWeapons,
@@ -469,14 +435,13 @@ pub async fn get_cs2_base_weapons(
     responses((status = 200, description = "CS2 tournament highlights retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_highlights(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::Highlights,
@@ -493,13 +458,12 @@ pub async fn get_cs2_highlights(
     responses((status = 200, description = "CS2 pets retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_pets(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
-    serve_category(&admin, &state, &param.language, Cs2Category::Pets, &query).await
+    serve_category(&jwt, &state, &param.language, Cs2Category::Pets, &query).await
 }
 
 #[utoipa::path(
@@ -510,14 +474,13 @@ pub async fn get_cs2_pets(
     responses((status = 200, description = "CS2 inventory retrieved"), (status = 401, description = "Unauthorized"), (status = 403, description = "Forbidden"))
 )]
 pub async fn get_cs2_inventory(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2LanguageParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     serve_category(
-        &admin,
+        &jwt,
         &state,
         &param.language,
         Cs2Category::Inventory,
@@ -540,18 +503,17 @@ pub async fn get_cs2_inventory(
     )
 )]
 pub async fn get_cs2_category(
-    admin: RequireAdmin,
+    jwt: RequireJwt,
     State(state): State<AppState>,
     Path(param): Path<Cs2CategoryParam>,
     Query(query): Query<Cs2Query>,
 ) -> Result<Response, AppError> {
-    admin.require(&["cs2.data.read"])?;
     let category = parse_category(&param.category)?;
-    serve_category(&admin, &state, &param.language, category, &query).await
+    serve_category(&jwt, &state, &param.language, category, &query).await
 }
 
 async fn serve_category(
-    admin: &RequireAdmin,
+    jwt: &RequireJwt,
     state: &AppState,
     raw_language: &str,
     category: Cs2Category,
@@ -563,7 +525,7 @@ async fn serve_category(
     let language = parse_language(raw_language)?;
     let refresh = parse_refresh_flag(query.refresh.as_deref())?;
     if refresh {
-        admin.require(&["cs2.data.sync"])?;
+        require_refresh_permission(state, jwt).await?;
     }
     let search = query
         .search
@@ -591,6 +553,16 @@ async fn serve_category(
     Ok(ApiRawJson::ok(raw_bytes)
         .with_cache(&state.config.cache_control.json.cs2_catalog)
         .into_response())
+}
+
+async fn require_refresh_permission(state: &AppState, jwt: &RequireJwt) -> Result<(), AppError> {
+    if has_admin_permission_if_jwt(state, jwt.0.as_ref(), WEB_ADMIN_CS2_DATA_SYNC).await {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(String::from(
+            "Insufficient admin permissions",
+        )))
+    }
 }
 
 fn parse_language(raw: &str) -> Result<Cs2Language, AppError> {

@@ -10,6 +10,9 @@ use crate::features::discord::service::DiscordServiceError;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireAdmin, RequireApiKey, RequireJwt};
 use crate::web::error::AppError;
+use crate::web::permissions::{
+    API_DISCORD_AVATAR_READ, API_DISCORD_PROFILE_READ, WEB_ADMIN_DISCORD_GATEWAY_READ,
+};
 use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
@@ -55,7 +58,7 @@ pub async fn get_discord_gateway_status(
     admin: RequireAdmin,
     State(state): State<AppState>,
 ) -> Result<ApiJson<DiscordGatewayStatus>, AppError> {
-    admin.require(&["discord.gateway.read"])?;
+    admin.require(&[WEB_ADMIN_DISCORD_GATEWAY_READ])?;
     Ok(ApiJson::ok(state.discord.get_gateway_status().await))
 }
 
@@ -137,7 +140,7 @@ pub async fn get_public_discord_profile(
     State(state): State<AppState>,
     Path(param): Path<DiscordLookupParam>,
 ) -> Result<ApiJson<DiscordLookupResult>, AppError> {
-    api_key.require(&["discord:profile:read"])?;
+    api_key.require(&[API_DISCORD_PROFILE_READ])?;
     let identifier = validate_identifier(&param)?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/discord/avatar");
@@ -171,7 +174,7 @@ pub async fn get_public_discord_avatar(
     Path(param): Path<DiscordLookupParam>,
     Query(query): Query<DiscordAvatarQuery>,
 ) -> Result<Response, AppError> {
-    api_key.require(&["discord:avatar:read"])?;
+    api_key.require(&[API_DISCORD_AVATAR_READ])?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/discord/avatar");
     serve_avatar(&state, &param, &query, &proxy_prefix).await

@@ -14,6 +14,7 @@ use crate::features::faceit::service::FaceitServiceError;
 use crate::infra::state::AppState;
 use crate::web::auth::{RequireApiKey, RequireJwt, RequireServerKey};
 use crate::web::error::AppError;
+use crate::web::permissions::{API_FACEIT_AVATAR_READ, API_FACEIT_PROFILE_READ};
 use crate::web::proxy::proxy_image;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
@@ -125,7 +126,7 @@ pub async fn get_public_faceit_profile(
     State(state): State<AppState>,
     Path(param): Path<FaceitLookupParam>,
 ) -> Result<ApiJson<FaceitLookupResult>, AppError> {
-    api_key.require(&["faceit:profile:read"])?;
+    api_key.require(&[API_FACEIT_PROFILE_READ])?;
     let identifier = validate_identifier(&param)?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/faceit/avatar");
@@ -159,7 +160,7 @@ pub async fn get_public_faceit_avatar(
     Path(param): Path<FaceitLookupParam>,
     Query(query): Query<FaceitAvatarQuery>,
 ) -> Result<Response, AppError> {
-    api_key.require(&["faceit:avatar:read"])?;
+    api_key.require(&[API_FACEIT_AVATAR_READ])?;
     let base_url = state.config.app_url.trim_end_matches('/');
     let proxy_prefix = format!("{base_url}/v2/faceit/avatar");
     Box::pin(serve_avatar(&state, &param, &query, &proxy_prefix)).await

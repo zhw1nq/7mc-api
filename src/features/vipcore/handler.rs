@@ -7,8 +7,9 @@ use crate::features::vipcore::dto::{
 };
 use crate::features::vipcore::service::VipcoreServiceError;
 use crate::infra::state::AppState;
-use crate::web::auth::{RequireAdmin, RequireServerKey};
+use crate::web::auth::{RequireAdmin, RequireJwt, RequireServerKey};
 use crate::web::error::AppError;
+use crate::web::permissions::WEB_ADMIN_VIPCORE_CACHE_INVALIDATE;
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse};
 
 #[utoipa::path(
@@ -74,10 +75,9 @@ pub async fn get_server_vipcore_player_models(
     )
 )]
 pub async fn get_internal_vipcore_models(
-    admin: RequireAdmin,
+    _jwt: RequireJwt,
     State(state): State<AppState>,
 ) -> Result<ApiJson<VipcoreModelsData>, AppError> {
-    admin.require(&["vipcore.read"])?;
     let data = state
         .vipcore
         .get_models()
@@ -99,10 +99,9 @@ pub async fn get_internal_vipcore_models(
     )
 )]
 pub async fn get_internal_vipcore_mvps(
-    admin: RequireAdmin,
+    _jwt: RequireJwt,
     State(state): State<AppState>,
 ) -> Result<ApiJson<VipcoreMvpsData>, AppError> {
-    admin.require(&["vipcore.read"])?;
     let data = state.vipcore.get_mvps().await.map_err(map_vipcore_error)?;
     Ok(ApiJson::ok(data))
 }
@@ -120,10 +119,9 @@ pub async fn get_internal_vipcore_mvps(
     )
 )]
 pub async fn get_internal_vipcore_weapons(
-    admin: RequireAdmin,
+    _jwt: RequireJwt,
     State(state): State<AppState>,
 ) -> Result<ApiJson<VipcoreWeaponsData>, AppError> {
-    admin.require(&["vipcore.read"])?;
     let data = state
         .vipcore
         .get_weapons()
@@ -146,7 +144,7 @@ pub async fn purge_vipcore_cache(
     admin: RequireAdmin,
     State(state): State<AppState>,
 ) -> Result<ApiJson<VipcorePurgeResponse>, AppError> {
-    admin.require(&["vipcore.cache.invalidate"])?;
+    admin.require(&[WEB_ADMIN_VIPCORE_CACHE_INVALIDATE])?;
     let result = state.vipcore.purge_cache().await;
     Ok(ApiJson::ok(result))
 }

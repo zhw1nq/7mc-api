@@ -8,9 +8,12 @@ use crate::features::servers::dto::{
 };
 use crate::features::servers::service::ServersServiceError;
 use crate::infra::state::AppState;
-use crate::web::auth::{RequireAdmin, RequireJwt, RequireServerKey, has_admin_permission_if_jwt};
+use crate::web::auth::{OptionalJwt, RequireAdmin, RequireServerKey, has_admin_permission_if_jwt};
 use crate::web::error::AppError;
 use crate::web::extractors::{AppPath, AppQuery, AppValid};
+use crate::web::permissions::{
+    WEB_ADMIN_SERVERS_MANAGE, WEB_ADMIN_SERVERS_RCON, WEB_ADMIN_SERVERS_READ,
+};
 use crate::web::response::{ApiFieldError, ApiJson, ApiResponse, EmptyData};
 
 #[utoipa::path(
@@ -26,14 +29,15 @@ use crate::web::response::{ApiFieldError, ApiJson, ApiResponse, EmptyData};
     )
 )]
 pub async fn list_servers(
-    RequireJwt(claims): RequireJwt,
+    OptionalJwt(claims): OptionalJwt,
     State(state): State<AppState>,
     AppQuery(query): AppQuery<QueryServer>,
 ) -> Result<ApiJson<Vec<ServerResponse>>, AppError> {
     query
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
-    let include_hidden = has_admin_permission_if_jwt(&state, claims.as_ref(), "servers.read").await;
+    let include_hidden =
+        has_admin_permission_if_jwt(&state, claims.as_ref(), WEB_ADMIN_SERVERS_READ).await;
     let (data, meta) = state
         .servers
         .find_all(&query, include_hidden)
@@ -58,7 +62,6 @@ pub async fn list_servers(
     )
 )]
 pub async fn list_servers_by_group(
-    _jwt: RequireJwt,
     State(state): State<AppState>,
     AppPath(param): AppPath<ServerGroupSlugOrIdParam>,
 ) -> Result<ApiJson<Vec<ServerResponse>>, AppError> {
@@ -92,14 +95,15 @@ pub async fn list_servers_by_group(
     )
 )]
 pub async fn get_server_by_id(
-    RequireJwt(claims): RequireJwt,
+    OptionalJwt(claims): OptionalJwt,
     State(state): State<AppState>,
     AppPath(param): AppPath<ServerIdParam>,
 ) -> Result<ApiJson<ServerResponse>, AppError> {
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
-    let include_hidden = has_admin_permission_if_jwt(&state, claims.as_ref(), "servers.read").await;
+    let include_hidden =
+        has_admin_permission_if_jwt(&state, claims.as_ref(), WEB_ADMIN_SERVERS_READ).await;
     let data = state
         .servers
         .find_by_id(&param.id, include_hidden)
@@ -132,7 +136,7 @@ pub async fn create_server(
     State(state): State<AppState>,
     AppValid(body): AppValid<CreateServerRequest>,
 ) -> Result<ApiJson<ServerResponse>, AppError> {
-    admin.require(&["servers.manage"])?;
+    admin.require(&[WEB_ADMIN_SERVERS_MANAGE])?;
     let data = state
         .servers
         .create(body)
@@ -167,7 +171,7 @@ pub async fn update_server(
     AppPath(param): AppPath<ServerIdParam>,
     AppValid(body): AppValid<UpdateServerRequest>,
 ) -> Result<ApiJson<ServerResponse>, AppError> {
-    admin.require(&["servers.manage"])?;
+    admin.require(&[WEB_ADMIN_SERVERS_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -202,7 +206,7 @@ pub async fn delete_server(
     State(state): State<AppState>,
     AppPath(param): AppPath<ServerIdParam>,
 ) -> Result<ApiJson<EmptyData>, AppError> {
-    admin.require(&["servers.manage"])?;
+    admin.require(&[WEB_ADMIN_SERVERS_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -233,7 +237,7 @@ pub async fn toggle_server_maintenance(
     State(state): State<AppState>,
     AppPath(param): AppPath<ServerIdParam>,
 ) -> Result<ApiJson<ServerResponse>, AppError> {
-    admin.require(&["servers.manage"])?;
+    admin.require(&[WEB_ADMIN_SERVERS_MANAGE])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
@@ -273,7 +277,7 @@ pub async fn execute_server_rcon(
     AppPath(param): AppPath<ServerIdParam>,
     AppValid(body): AppValid<ExecuteRconRequest>,
 ) -> Result<ApiJson<RconExecutionResponse>, AppError> {
-    admin.require(&["servers.rcon"])?;
+    admin.require(&[WEB_ADMIN_SERVERS_RCON])?;
     param
         .validate()
         .map_err(|err| map_validation_errors(&err))?;
