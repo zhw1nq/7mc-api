@@ -290,7 +290,9 @@ impl FaceitService {
         let raw = self
             .coalesce_cache
             .try_get_with_by_ref(key, async move {
-                if let Some(cached_raw) = redis.get_raw(&key_owned).await {
+                if let Some(cached_raw) = redis.get_raw(&key_owned).await
+                    && sonic_rs::from_str::<T>(&cached_raw).is_ok()
+                {
                     return Ok(Arc::new(cached_raw));
                 }
 
