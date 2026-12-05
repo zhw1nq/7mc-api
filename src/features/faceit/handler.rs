@@ -210,8 +210,8 @@ pub async fn post_server_faceit_batch_lookup(
     Json(payload): Json<FaceitBatchLookupRequest>,
 ) -> Result<ApiJson<BTreeMap<String, FaceitGameServerPlayerSummary>>, AppError> {
     let normalized = FaceitBatchLookupRequest {
-        steam_ids: payload
-            .steam_ids
+        steam_id64s: payload
+            .steam_id64s
             .into_iter()
             .map(|id| id.trim().to_owned())
             .collect(),
@@ -222,7 +222,7 @@ pub async fn post_server_faceit_batch_lookup(
 
     let data = state
         .faceit
-        .get_batch_game_server_summary(&normalized.steam_ids)
+        .get_batch_game_server_summary(&normalized.steam_id64s)
         .await
         .map_err(|err| map_faceit_error(err, "batch"))?;
 

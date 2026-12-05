@@ -773,7 +773,7 @@ fn build_server_summary_from_lookup(
         .and_then(|v| v.parse::<u64>().ok());
 
     FaceitGameServerPlayerSummary {
-        steam_id: steam_id.to_owned(),
+        steam_id64: steam_id.to_owned(),
         faceit_id: Some(lookup.profile.player_id.clone()),
         nickname: Some(lookup.profile.nickname.clone()),
         level: lookup.game.as_ref().and_then(|g| g.skill_level),
@@ -790,7 +790,7 @@ fn build_server_summary_from_lookup(
 
 fn empty_server_summary(steam_id: &str) -> FaceitGameServerPlayerSummary {
     FaceitGameServerPlayerSummary {
-        steam_id: steam_id.to_owned(),
+        steam_id64: steam_id.to_owned(),
         faceit_id: None,
         nickname: None,
         level: None,

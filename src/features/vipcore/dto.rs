@@ -6,9 +6,12 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 #[derive(Debug, Deserialize, Validate, IntoParams)]
-pub struct VipcoreIdentifierParam {
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Path)]
+pub struct VipcoreSteamIdParam {
     #[garde(length(min = 3, max = 128))]
-    pub identifier: String,
+    #[serde(rename = "steamId64")]
+    pub steam_id64: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -115,7 +118,8 @@ pub struct PlayerVipcoreModelsRaw {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerVipcoreModelsResponse {
-    pub steam_id: String,
+    #[serde(rename = "steamId64")]
+    pub steam_id64: String,
     pub ct: Option<ResolvedVipcoreModel>,
     pub t: Option<ResolvedVipcoreModel>,
     pub raw: PlayerVipcoreModelsRaw,

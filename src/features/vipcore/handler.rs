@@ -2,8 +2,8 @@ use axum::extract::{Path, State};
 use garde::Validate;
 
 use crate::features::vipcore::dto::{
-    PlayerVipcoreModelsResponse, VipcoreIdentifierParam, VipcoreModelsData, VipcoreMvpsData,
-    VipcorePurgeResponse, VipcoreWeaponsData,
+    PlayerVipcoreModelsResponse, VipcoreModelsData, VipcoreMvpsData, VipcorePurgeResponse,
+    VipcoreSteamIdParam, VipcoreWeaponsData,
 };
 use crate::features::vipcore::service::VipcoreServiceError;
 use crate::infra::state::AppState;
@@ -36,13 +36,13 @@ pub async fn get_server_vipcore_models_catalog(
 
 #[utoipa::path(
     get,
-    path = "/server/vipcore/models/{identifier}",
+    path = "/server/vipcore/models/{steamId64}",
     tag = "Server - VIP Core",
-    params(VipcoreIdentifierParam),
+    params(VipcoreSteamIdParam),
     responses(
         (status = 200, description = "Equipped player models retrieved or null if unset", body = ApiResponse<Option<PlayerVipcoreModelsResponse>>),
         (status = 401, description = "Unauthorized"),
-        (status = 422, description = "Invalid Steam identifier"),
+        (status = 422, description = "Invalid steamId64"),
         (status = 502, description = "VIP Core CDN upstream failure"),
         (status = 503, description = "VIP Core service unavailable")
     )
@@ -50,12 +50,12 @@ pub async fn get_server_vipcore_models_catalog(
 pub async fn get_server_vipcore_player_models(
     _server: RequireServerKey,
     State(state): State<AppState>,
-    Path(param): Path<VipcoreIdentifierParam>,
+    Path(param): Path<VipcoreSteamIdParam>,
 ) -> Result<ApiJson<Option<PlayerVipcoreModelsResponse>>, AppError> {
-    let identifier = validate_identifier(&param)?;
+    let steam_id64 = validate_steam_id_param(&param)?;
     let data = state
         .vipcore
-        .get_player_model(&identifier)
+        .get_player_model(&steam_id64)
         .await
         .map_err(map_vipcore_error)?;
     Ok(ApiJson::ok(data))
@@ -151,10 +151,10 @@ pub async fn purge_vipcore_cache(
     Ok(ApiJson::ok(result))
 }
 
-fn validate_identifier(param: &VipcoreIdentifierParam) -> Result<String, AppError> {
-    let trimmed = param.identifier.trim().to_owned();
-    let normalized = VipcoreIdentifierParam {
-        identifier: trimmed.clone(),
+fn validate_steam_id_param(param: &VipcoreSteamIdParam) -> Result<String, AppError> {
+    let trimmed = param.steam_id64.trim().to_owned();
+    let normalized = VipcoreSteamIdParam {
+        steam_id64: trimmed.clone(),
     };
     normalized
         .validate()
@@ -165,8 +165,8 @@ fn validate_identifier(param: &VipcoreIdentifierParam) -> Result<String, AppErro
 fn map_vipcore_error(err: VipcoreServiceError) -> AppError {
     match err {
         VipcoreServiceError::InvalidIdentifier => AppError::Validation(vec![ApiFieldError {
-            field: String::from("identifier"),
-            message: String::from("Invalid Steam identifier"),
+            field: String::from("steamId64"),
+            message: String::from("Invalid steamId64"),
             code: None,
         }]),
         VipcoreServiceError::NotFound => {

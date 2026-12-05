@@ -190,7 +190,7 @@ impl SteamService {
         }))
         .await?;
 
-        apply_proxy_urls(&mut data.avatar, &data.profile.steam_id, proxy_prefix);
+        apply_proxy_urls(&mut data.avatar, &data.profile.steam_id64, proxy_prefix);
         Ok(data)
     }
 
@@ -305,7 +305,7 @@ async fn fetch_and_build_lookup(
 
     Ok(SteamLookupData {
         profile: SteamProfileData {
-            steam_id: player.steam_id,
+            steam_id64: player.steam_id,
             display_name: player.persona_name,
             level,
             xp,

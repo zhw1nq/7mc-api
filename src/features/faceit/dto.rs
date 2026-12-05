@@ -23,7 +23,8 @@ pub struct FaceitAvatarQuery {
 #[serde(rename_all = "camelCase")]
 pub struct FaceitBatchLookupRequest {
     #[garde(length(min = 1, max = 32), inner(length(min = 1, max = 64)))]
-    pub steam_ids: Vec<String>,
+    #[serde(rename = "steamId64s")]
+    pub steam_id64s: Vec<String>,
 }
 
 #[allow(clippy::ref_option, clippy::trivially_copy_pass_by_ref)]
@@ -212,7 +213,8 @@ pub struct FaceitAvatarResponse {
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FaceitGameServerPlayerSummary {
-    pub steam_id: String,
+    #[serde(rename = "steamId64")]
+    pub steam_id64: String,
     pub faceit_id: Option<String>,
     pub nickname: Option<String>,
     pub level: Option<u32>,
