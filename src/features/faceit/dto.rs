@@ -226,4 +226,5 @@ pub struct FaceitGameServerPlayerSummary {
     pub banned: bool,
     pub challenger: bool,
     pub adr: Option<String>,
+    pub recent_results: Vec<String>,
 }

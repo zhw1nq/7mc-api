@@ -757,6 +757,8 @@ fn build_recent_matches(
     out
 }
 
+const SERVER_RECENT_RESULTS_LIMIT: usize = 5;
+
 fn build_server_summary_from_lookup(
     steam_id: &str,
     lookup: &FaceitLookupResult,
@@ -773,6 +775,13 @@ fn build_server_summary_from_lookup(
     let matches = stats
         .and_then(|s| s.matches.as_deref())
         .and_then(|v| v.parse::<u64>().ok());
+    let recent_results = stats.map_or_else(Vec::new, |s| {
+        s.recent_results
+            .iter()
+            .take(SERVER_RECENT_RESULTS_LIMIT)
+            .cloned()
+            .collect()
+    });
 
     FaceitGameServerPlayerSummary {
         steam_id64: steam_id.to_owned(),
@@ -787,6 +796,7 @@ fn build_server_summary_from_lookup(
         banned: lookup.bans.is_banned,
         challenger: lookup.game.as_ref().is_some_and(|g| g.challenger),
         adr: stats.and_then(|s| s.adr.clone()),
+        recent_results,
     }
 }
 
@@ -804,6 +814,7 @@ fn empty_server_summary(steam_id: &str) -> FaceitGameServerPlayerSummary {
         banned: false,
         challenger: false,
         adr: None,
+        recent_results: Vec::new(),
     }
 }
 
@@ -987,4 +998,95 @@ fn canonical_identifier_key(identifier: &str) -> String {
 
 fn saturating_ttl_i64(secs: u64) -> i64 {
     i64::try_from(secs).unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_server_summary_from_lookup, empty_server_summary};
+    use crate::features::faceit::dto::{
+        FaceitBansData, FaceitGameData, FaceitInfractions, FaceitLookupResult, FaceitProfileData,
+        FaceitStatsData,
+    };
+
+    #[test]
+    fn server_summary_caps_recent_results_to_five() {
+        let lookup = FaceitLookupResult {
+            profile: FaceitProfileData {
+                player_id: String::from("player-1"),
+                nickname: String::from("s1mple"),
+                avatar: Some(String::from("https://example.com/avatar.jpg")),
+                proxy_avatar_url: None,
+                country: Some(String::from("ua")),
+                cover_image: None,
+                cover_featured_image: None,
+                proxy_cover_url: None,
+                profile_url: String::from("https://www.faceit.com/en/players/s1mple"),
+                faceit_url: None,
+                membership_type: None,
+                memberships: Vec::new(),
+                verified: false,
+                activated_at: None,
+                steam_id64: Some(String::from("76561198028175941")),
+                steam_nickname: None,
+                infractions: FaceitInfractions {
+                    last_infraction_date: None,
+                    afk: 0,
+                    leaver: 0,
+                    qm_not_checked_in: 0,
+                    qm_not_voted: 0,
+                },
+            },
+            game: Some(FaceitGameData {
+                game_player_id: Some(String::from("76561198028175941")),
+                game_player_name: None,
+                region: Some(String::from("EU")),
+                skill_level: Some(10),
+                skill_level_label: None,
+                faceit_elo: Some(3200),
+                game_profile_id: None,
+                challenger: true,
+                ranking: None,
+            }),
+            stats: Some(FaceitStatsData {
+                win_rate: Some(String::from("55")),
+                wins: None,
+                matches: Some(String::from("1200")),
+                kd_ratio: Some(String::from("1.32")),
+                headshot_percentage: None,
+                average_kills: None,
+                average_deaths: None,
+                average_assists: None,
+                average_kd_ratio: None,
+                average_headshots: None,
+                longest_win_streak: None,
+                current_win_streak: None,
+                adr: Some(String::from("88.4")),
+                udr: None,
+                clutch: None,
+                kr_ratio: None,
+                last_match_at: None,
+                recent_results: vec![
+                    String::from("W"),
+                    String::from("L"),
+                    String::from("W"),
+                    String::from("W"),
+                    String::from("L"),
+                    String::from("W"),
+                    String::from("L"),
+                ],
+                recent_matches: Vec::new(),
+            }),
+            bans: FaceitBansData {
+                is_banned: false,
+                active_ban: None,
+                all_bans: Vec::new(),
+            },
+        };
+
+        let summary = build_server_summary_from_lookup("76561198028175941", &lookup);
+        assert_eq!(summary.recent_results, vec!["W", "L", "W", "W", "L"]);
+
+        let empty = empty_server_summary("76561198028175941");
+        assert_eq!(empty.recent_results, Vec::<String>::new());
+    }
 }
