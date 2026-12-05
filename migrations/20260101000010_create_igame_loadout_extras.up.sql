@@ -1,0 +1,30 @@
+CREATE TABLE IF NOT EXISTS `igame_music_kits` (
+    `id` VARCHAR(36) NOT NULL,
+    `steam_id64` VARCHAR(20) NOT NULL,
+    `music_kit_id` INT UNSIGNED NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_igame_music_kits_steam_id64` (`steam_id64`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `igame_pins` (
+    `id` VARCHAR(36) NOT NULL,
+    `steam_id64` VARCHAR(20) NOT NULL,
+    `pin_id` INT UNSIGNED NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_igame_pins_steam_id64` (`steam_id64`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `igame_graffiti` (
+    `id` VARCHAR(36) NOT NULL,
+    `steam_id64` VARCHAR(20) NOT NULL,
+    `graffiti_id` INT UNSIGNED NOT NULL,
+    `tint_id` INT UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `UQ_igame_graffiti_steam_id64` (`steam_id64`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -38,6 +38,8 @@ pub struct InternalRateLimits {
     pub modes: RateLimitPolicy,
     pub servers: RateLimitPolicy,
     pub admin_access: RateLimitPolicy,
+    pub loadout_read: RateLimitPolicy,
+    pub loadout_write: RateLimitPolicy,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -79,6 +81,8 @@ impl RateLimitSettings {
             modes: take_policy(&mut sections, "internal.modes")?,
             servers: take_policy(&mut sections, "internal.servers")?,
             admin_access: take_policy(&mut sections, "internal.admin_access")?,
+            loadout_read: take_policy(&mut sections, "internal.loadout_read")?,
+            loadout_write: take_policy(&mut sections, "internal.loadout_write")?,
         };
 
         if let Some(unknown) = sections.keys().next() {

@@ -35,3 +35,6 @@ sync_state_ttl_secs = 3600
 
 [player_sync]
 avatar_ttl_secs = 3600
+
+[loadout]
+ttl_secs = 300

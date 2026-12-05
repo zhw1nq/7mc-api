@@ -10,6 +10,7 @@ use crate::features::cs2_bridge::service::{Cs2BridgeSecrets, Cs2BridgeService};
 use crate::features::cs2_catalog::service::Cs2CatalogService;
 use crate::features::discord::service::DiscordService;
 use crate::features::faceit::service::FaceitService;
+use crate::features::loadout::service::LoadoutService;
 use crate::features::modes::service::ModesService;
 use crate::features::player_sync::service::PlayerSyncService;
 use crate::features::punishments::service::PunishmentsService;
@@ -37,6 +38,7 @@ pub struct AppState {
     pub admin_access: AdminAccessService,
     pub cs2_bridge: Cs2BridgeService,
     pub player_sync: PlayerSyncService,
+    pub loadout: LoadoutService,
     pub l1_cache: Cache<String, Arc<String>>,
 }
 
@@ -112,6 +114,13 @@ impl AppState {
             config.cache.player_sync.avatar_ttl_secs,
             config.cache.l1.player_avatar_max_capacity,
         );
+        let loadout = LoadoutService::new(
+            db.clone(),
+            redis.clone(),
+            cs2_catalog.clone(),
+            config.cache.l1.app_ttl_secs,
+            config.cache.loadout.ttl_secs,
+        );
 
         Self {
             config: Arc::new(config),
@@ -130,6 +139,7 @@ impl AppState {
             admin_access,
             cs2_bridge,
             player_sync,
+            loadout,
             l1_cache,
         }
     }

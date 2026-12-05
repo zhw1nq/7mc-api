@@ -4,6 +4,7 @@ use utoipa_axum::routes;
 use crate::features::admin_access::handler as admin_access_handler;
 use crate::features::faceit::handler as faceit_handler;
 use crate::features::health::handler;
+use crate::features::loadout::handler as loadout_handler;
 use crate::features::player_sync::handler as player_sync_handler;
 use crate::features::punishments::handler as punishments_handler;
 use crate::features::servers::handler as servers_handler;
@@ -28,4 +29,12 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(vipcore_handler::get_server_vipcore_player_models))
         .routes(routes!(player_sync_handler::get_server_player))
         .routes(routes!(player_sync_handler::get_server_player_avatar))
+        .routes(routes!(loadout_handler::get_server_weapons))
+        .routes(routes!(loadout_handler::get_server_knives))
+        .routes(routes!(loadout_handler::get_server_gloves))
+        .routes(routes!(loadout_handler::get_server_agents))
+        .routes(routes!(loadout_handler::get_server_music_kit))
+        .routes(routes!(loadout_handler::get_server_pin))
+        .routes(routes!(loadout_handler::get_server_graffiti))
+        .routes(routes!(loadout_handler::post_server_stattrak))
 }

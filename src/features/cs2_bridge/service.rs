@@ -587,7 +587,7 @@ mod tests {
     };
     use crate::infra::cache_config::{
         AuthCacheConfig, CacheSettings, Cs2CacheConfig, DiscordCacheConfig, FaceitCacheConfig,
-        L1CacheConfig, PlayerSyncCacheConfig, SteamCacheConfig,
+        L1CacheConfig, LoadoutCacheConfig, PlayerSyncCacheConfig, SteamCacheConfig,
     };
     use crate::infra::config::{
         AppConfig, AppMode, Cs2Settings, DiscordSettings, FaceitSettings, SteamSettings,
@@ -637,6 +637,7 @@ mod tests {
             player_sync: PlayerSyncCacheConfig {
                 avatar_ttl_secs: 60,
             },
+            loadout: LoadoutCacheConfig { ttl_secs: 300 },
         }
     }
 
